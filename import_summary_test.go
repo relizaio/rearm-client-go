@@ -78,7 +78,7 @@ func fieldsWithout(names []string, drop ...string) []string {
 // g1: every field the refreshed schema serves, with and without deliverables.
 func TestAddArtifactWithImportsOperationValidatesAgainstTheRefreshedSchema(t *testing.T) {
 	schema := loadProgrammaticSchema(t, nil)
-	support := ImportSupport{Field: ImportSummaryField, Fields: fieldsWithout(ImportSummaryFields, "statementsAwaitingReconcile")}
+	support := ImportSupport{Field: ImportSummaryField, Fields: ImportSummaryFields}
 	for _, deliverables := range []bool{false, true} {
 		op := AddArtifactWithImportsOperation(ImportSelection{Support: support, Deliverables: deliverables})
 		assertOperationLoads(t, schema, op)
@@ -97,18 +97,12 @@ func TestAddArtifactWithImportsOperationValidatesAgainstTheRefreshedSchema(t *te
 	}
 }
 
-// g2: a server that also serves statementsAwaitingReconcile (SAFE-3).
-func TestAddArtifactWithImportsOperationValidatesWithAwaitingReconcile(t *testing.T) {
-	schema := loadProgrammaticSchema(t, func(s string) string {
-		const head = "type ImportSummary {\n"
-		if !strings.Contains(s, head) {
-			t.Fatal("type ImportSummary not found in the schema")
-		}
-		return strings.Replace(s, head, head+"  statementsAwaitingReconcile: Int\n", 1)
-	})
+// g2: a server from before statementsAwaitingReconcile (SAFE-3).
+func TestAddArtifactWithImportsOperationValidatesWithoutAwaitingReconcile(t *testing.T) {
+	schema := loadProgrammaticSchema(t, withoutFields(t, "ImportSummary", "statementsAwaitingReconcile"))
 	for _, deliverables := range []bool{false, true} {
 		op := AddArtifactWithImportsOperation(ImportSelection{
-			Support:      ImportSupport{Field: ImportSummaryField, Fields: ImportSummaryFields},
+			Support:      ImportSupport{Field: ImportSummaryField, Fields: fieldsWithout(ImportSummaryFields, "statementsAwaitingReconcile")},
 			Deliverables: deliverables,
 		})
 		assertOperationLoads(t, schema, op)
@@ -147,7 +141,7 @@ const badFaithFieldsMessage = "This request is not asking for introspection in g
 
 // Names each schema generation serves, in ImportSummaryFields order.
 var (
-	servedCurrent = fieldsWithout(ImportSummaryFields, "statementsAwaitingReconcile")
+	servedCurrent = ImportSummaryFields
 	servedCE      = fieldsWithout(ImportSummaryFields, "statementsAwaitingReconcile", "statementsUnchanged", "demotions", "overrideOutcome")
 	servedVex     = fieldsWithout(ImportSummaryFields, "statementsAwaitingReconcile", "demotions", "overrideOutcome")
 )
@@ -234,7 +228,9 @@ func TestProbeImportSummaryUnderTheGoodFaithLimit(t *testing.T) {
 		names  []string
 	}{
 		{"a current", nil, ImportSummaryField, servedCurrent, []string{ImportSummaryTypeName}},
-		{"b CE generation", withoutFields(t, "ImportSummary", "statementsUnchanged", "demotions", "overrideOutcome"),
+		{"a2 before SAFE-3", withoutFields(t, "ImportSummary", "statementsAwaitingReconcile"),
+			ImportSummaryField, fieldsWithout(ImportSummaryFields, "statementsAwaitingReconcile"), []string{ImportSummaryTypeName}},
+		{"b CE generation", withoutFields(t, "ImportSummary", "statementsAwaitingReconcile", "statementsUnchanged", "demotions", "overrideOutcome"),
 			ImportSummaryField, servedCE, []string{ImportSummaryTypeName}},
 		{"c lacks a required field", withoutFields(t, "ImportSummary", "statementsErrored"),
 			VexImportSummaryField, servedVex, []string{ImportSummaryTypeName, VexImportSummaryTypeName}},
