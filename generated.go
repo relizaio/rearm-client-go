@@ -84153,7 +84153,9 @@ type CatalogSpecInput struct {
 	Version int             `json:"version"`
 	// When true the file claims every active component / product of the org: with
 	// Settings.declarativePrune = ARCHIVE, components not listed are archived. Partial
-	// files (per team) leave this false.
+	// files (per team) leave this false. A component not listed that holds a package version
+	// without a recorded zip download that lists all its acts is not archived: it is reported
+	// as ERROR with the number of such versions (also on a dry run), and the other entries apply.
 	Authoritative *bool                    `json:"authoritative"`
 	Components    []*CatalogComponentInput `json:"components,omitempty"`
 }
