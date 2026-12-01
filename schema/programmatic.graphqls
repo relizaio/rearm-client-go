@@ -10621,6 +10621,7 @@ enum ArtifactType {
   VDR
   BOV
   VEX
+  SAFETY_CONTEXT
   USER_DOCUMENT
   DEVELOPMENT_DOCUMENT
   PROJECT_DOCUMENT
@@ -10650,6 +10651,10 @@ enum ArtifactType {
   """
   REGULATORY_DOCUMENT
   OTHER
+  """
+  a stored type this server version does not know; upgrade to read it; never accepted as input
+  """
+  UNKNOWN
 }
 
 enum BomFormat {
@@ -10719,8 +10724,12 @@ type ImportSummary {
   proposalsAutoRejected: Int
   attestationsDeferred: Int
   statementsUnmatched: Int
+  statementsAwaitingReconcile: Int
   statementsErrored: Int
+  statementsUnchanged: Int
   errorMessages: [String]
+  demotions: [ImportDemotionCount!]
+  overrideOutcome: ImportOverrideOutcome
 }
 
 type VexImportSummary {
@@ -10731,6 +10740,7 @@ type VexImportSummary {
   attestationsDeferred: Int
   statementsUnmatched: Int
   statementsErrored: Int
+  statementsUnchanged: Int
   errorMessages: [String]
 }
 
@@ -11809,6 +11819,14 @@ enum TeaRideAlongStatus {
   """
   SKIPPED_LINK_NOT_HTTP_URL
   """
+  the artifact's stored type is not known to this server version.
+  """
+  SKIPPED_UNKNOWN_TYPE
+  """
+  a SAFETY_CONTEXT document is published only when every level it declares is the level ReARM applies to the release (accepted, in effect, not overridden).
+  """
+  SKIPPED_SAFETY_NOT_ACCEPTED
+  """
   a VDR snapshot stored by a release action: never published on TEA (FDAW-80).
   """
   SKIPPED_VDR_SNAPSHOT
@@ -12665,6 +12683,19 @@ enum DigestScope {
   RAW_OCI_STORAGE
 }
 
+type ImportDemotionCount {
+  reason: ImportDemotionReason!
+  count: Int!
+}
+
+enum ImportOverrideOutcome {
+  NONE
+  UNCHANGED
+  LOWERED
+  RAISED
+  IGNORED
+}
+
 enum UpstreamVexImportState {
   PENDING
   IMPORTED
@@ -13217,6 +13248,14 @@ enum ObservedItemStatus {
   UNKNOWN
 }
 
+enum ImportDemotionReason {
+  NO_FINDING_ANALYSIS_WRITE
+  SAME_SCOPE_CONFLICT
+  BROADER_SCOPE_CONFLICT
+  SEVERITY_MISSING
+  SEVERITY_CHANGE
+}
+
 """
 The submission version a draft build was compared with.
 """
@@ -13382,6 +13421,7 @@ enum FindingSbomMissReason {
   NO_INVENTORY
   INVENTORY_PENDING
   NOT_IN_INVENTORY
+  NOT_IN_ANALYSED_INVENTORY
 }
 
 type DiffComponent {
