@@ -732,3 +732,37 @@ func TestUploadCompressionLegacyFallback(t *testing.T) {
 		t.Fatalf("report %+v, want %s", reports, UploadRawServer)
 	}
 }
+
+// The two options reach the clients of every constructor: key, browser-login session, identity token.
+func TestUploadOptionsReachEveryClientKind(t *testing.T) {
+	observed := 0
+	opts := []Option{WithoutUploadCompression(), WithUploadObserver(func(UploadReport) { observed++ })}
+	key, err := New("https://rearm.example", "id", "secret", opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := NewWithSession("https://rearm.example", "refresh", SessionTokens{}, nil, opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertion, err := NewWithAssertion("https://rearm.example", "", AssertionSource(func(context.Context) (string, error) { return "", nil }), opts...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defaults, err := New("https://rearm.example", "id", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]*Client{"key": key, "session": session, "assertion": assertion} {
+		if c.upload == nil || c.upload.mode != uploadCompressionOff || c.upload.observer == nil {
+			t.Fatalf("%s client: compression switch or observer not applied", name)
+		}
+		c.upload.observer(UploadReport{})
+	}
+	if observed != 3 {
+		t.Fatalf("observer called %d times, want 3", observed)
+	}
+	if defaults.upload == nil || defaults.upload.mode != uploadCompressionAuto || defaults.upload.observer != nil {
+		t.Fatal("a client without options compresses and has no observer")
+	}
+}
