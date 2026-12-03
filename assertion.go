@@ -57,7 +57,7 @@ func NewWithAssertion(baseURL, clientID string, source AssertionSource, opts ...
 		exchange: true, assertion: source, clientID: clientID}
 	hc := &http.Client{Timeout: base.Timeout, Transport: t}
 	endpoint := root + ProgrammaticPath
-	return &Client{Client: NewGraphQLClient(endpoint, hc), endpoint: endpoint, http: hc, transport: t, root: root}, nil
+	return &Client{Client: NewGraphQLClient(endpoint, hc), endpoint: endpoint, http: hc, transport: t, root: root, upload: newUploadState(o)}, nil
 }
 
 // Identity is what the last assertion exchange established: the key the client acts as and the
