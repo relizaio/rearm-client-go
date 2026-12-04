@@ -111,6 +111,11 @@ type StatusError struct {
 	// RequestBytes is the length of the request body that was sent, as net/http knew it; 0 when
 	// there was none, -1 when unknown.
 	RequestBytes int64
+	// Message and Code are the string members `message` and `code` of a JSON object body; "" when
+	// the body was not a JSON object or the member is absent or not a string. A refusal of a
+	// compressed upload carries both; Code tells the refusals apart.
+	Message string
+	Code    string
 	// bodyNotJSON selects the text of Error: the non-JSON answer appends Body, even when empty.
 	bodyNotJSON bool
 }
@@ -161,7 +166,20 @@ func (c *Client) exchange(req *http.Request) (json.RawMessage, error) {
 		return env.Data, env.Errors
 	}
 	if resp.StatusCode >= 400 {
-		return nil, &StatusError{StatusCode: resp.StatusCode, RequestBytes: sent}
+		se := &StatusError{StatusCode: resp.StatusCode, RequestBytes: sent}
+		se.Message, se.Code = refusalOf(raw)
+		return nil, se
 	}
 	return env.Data, nil
+}
+
+// refusalOf reads the string members message and code of a JSON object body.
+func refusalOf(raw []byte) (message, code string) {
+	var body map[string]any
+	if json.Unmarshal(raw, &body) != nil {
+		return "", ""
+	}
+	message, _ = body["message"].(string)
+	code, _ = body["code"].(string)
+	return message, code
 }

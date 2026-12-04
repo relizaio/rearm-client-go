@@ -166,6 +166,41 @@ data, err := rearm.UploadMultipart(ctx, client, "AddArtifactProgrammatic", rearm
 
 `rearm.DownloadArtifact` streams an artifact's bytes (processed or raw, by version).
 
+#### Compressed uploads
+
+`UploadMultipart` sends a large text file as one gzip stream inside its part, and the server
+unpacks it before anything reads it, so the stored file and its digests are those of the original.
+A file goes compressed when all of these hold:
+
+- it is bound to the `file` of an object of the variables (a path ending in `.file`), and no other
+  file of the request is bound to that object;
+- the last extension of its name, in any case, is one of `csv htm html json jsonl log md ndjson
+  rdf sarif spdx svg tsv txt xml yaml yml` (`bom.cdx.json` is `json`; `sbom.json.gz` and a name
+  without an extension go as they are);
+- its `Content` is an `io.ReadSeeker` and holds at least `rearm.UploadCompressionThreshold`
+  (102,400) bytes;
+- the server supports it: the client reads the public schema (`GET /api/programmatic/schema`,
+  no credential) once per `Client`, when the first such file comes, and looks for
+  `ArtifactInput.fileCompression`; any other answer means the files go as they are;
+- the gzip stream is smaller than the file.
+
+Such a file's object gets `"fileCompression":"GZIP"` in the variables; a request without a
+compressed file is built exactly as before. If a server answers the marker with a validation error
+naming the field (an older server behind a newer schema), the request is sent once more with every
+file as it is, and that client stops compressing. The server applies its upload limit to the
+unpacked size too; its refusals are `*rearm.StatusError` values whose `Code` and `Message` carry
+the JSON body (`UNPACKED_SIZE_LIMIT`, `INVALID_GZIP`, `MISPLACED_MARKER`, `CALLER_NOT_VERIFIED`).
+
+```go
+client, err := rearm.New(url, keyID, key,
+    rearm.WithoutUploadCompression(), // send every file as it is, and never read the schema
+    rearm.WithUploadObserver(func(r rearm.UploadReport) {
+        for _, f := range r.Files { // called before each request is sent
+            log.Printf("%s: %d -> %d bytes (%s)", f.Filename, f.OriginalBytes, f.SentBytes, f.Outcome)
+        }
+    }))
+```
+
 ## Browser-login sessions
 
 `rearm login` (the CLI) approves a device-authorization request in the browser and keeps a
