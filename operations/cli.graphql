@@ -282,6 +282,16 @@ query DeliverableDownloadSecrets ($instanceUuid: ID, $instanceUri: String, $deli
 					login
 					password
 					type
+					registryHost
+				}
+			}
+
+# from rearm-cli delSecrets.go
+query DeliverableDownloadSecretsWithoutHost ($instanceUuid: ID, $instanceUri: String, $deliverableDigest: String!, $namespace: String) {
+				deliverableDownloadSecrets(instanceUuid: $instanceUuid, instanceUri: $instanceUri, deliverableDigest: $deliverableDigest, namespace: $namespace) {
+					login
+					password
+					type
 				}
 			}
 

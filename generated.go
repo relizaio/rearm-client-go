@@ -84962,35 +84962,81 @@ func (v *DeliverableArtifactInput) GetVariant() *string { return v.Variant }
 // GetArtifacts returns DeliverableArtifactInput.Artifacts, and is useful for accessing the field via an interface.
 func (v *DeliverableArtifactInput) GetArtifacts() []*ArtifactInput { return v.Artifacts }
 
-// DeliverableDownloadSecretsDeliverableDownloadSecretsComponentAuthentication includes the requested fields of the GraphQL type ComponentAuthentication.
-type DeliverableDownloadSecretsDeliverableDownloadSecretsComponentAuthentication struct {
+// DeliverableDownloadSecretsDeliverableDownloadSecrets includes the requested fields of the GraphQL type DeliverableDownloadSecrets.
+// The GraphQL type's documentation follows.
+//
+// The answer of deliverableDownloadSecrets. login and password are sealed for the cluster of the
+// calling instance; type is NOCREDS, CREDS or ECR. registryHost is the host, with the port when the
+// address names one, in lower case, of the address of the deliverable these credentials were resolved
+// from. It is null when the answer carries no credentials and when that address names no host.
+type DeliverableDownloadSecretsDeliverableDownloadSecrets struct {
+	Login        *string `json:"login"`
+	Password     *string `json:"password"`
+	Type         *string `json:"type"`
+	RegistryHost *string `json:"registryHost"`
+}
+
+// GetLogin returns DeliverableDownloadSecretsDeliverableDownloadSecrets.Login, and is useful for accessing the field via an interface.
+func (v *DeliverableDownloadSecretsDeliverableDownloadSecrets) GetLogin() *string { return v.Login }
+
+// GetPassword returns DeliverableDownloadSecretsDeliverableDownloadSecrets.Password, and is useful for accessing the field via an interface.
+func (v *DeliverableDownloadSecretsDeliverableDownloadSecrets) GetPassword() *string {
+	return v.Password
+}
+
+// GetType returns DeliverableDownloadSecretsDeliverableDownloadSecrets.Type, and is useful for accessing the field via an interface.
+func (v *DeliverableDownloadSecretsDeliverableDownloadSecrets) GetType() *string { return v.Type }
+
+// GetRegistryHost returns DeliverableDownloadSecretsDeliverableDownloadSecrets.RegistryHost, and is useful for accessing the field via an interface.
+func (v *DeliverableDownloadSecretsDeliverableDownloadSecrets) GetRegistryHost() *string {
+	return v.RegistryHost
+}
+
+// DeliverableDownloadSecretsResponse is returned by DeliverableDownloadSecrets on success.
+type DeliverableDownloadSecretsResponse struct {
+	DeliverableDownloadSecrets *DeliverableDownloadSecretsDeliverableDownloadSecrets `json:"deliverableDownloadSecrets"`
+}
+
+// GetDeliverableDownloadSecrets returns DeliverableDownloadSecretsResponse.DeliverableDownloadSecrets, and is useful for accessing the field via an interface.
+func (v *DeliverableDownloadSecretsResponse) GetDeliverableDownloadSecrets() *DeliverableDownloadSecretsDeliverableDownloadSecrets {
+	return v.DeliverableDownloadSecrets
+}
+
+// DeliverableDownloadSecretsWithoutHostDeliverableDownloadSecrets includes the requested fields of the GraphQL type DeliverableDownloadSecrets.
+// The GraphQL type's documentation follows.
+//
+// The answer of deliverableDownloadSecrets. login and password are sealed for the cluster of the
+// calling instance; type is NOCREDS, CREDS or ECR. registryHost is the host, with the port when the
+// address names one, in lower case, of the address of the deliverable these credentials were resolved
+// from. It is null when the answer carries no credentials and when that address names no host.
+type DeliverableDownloadSecretsWithoutHostDeliverableDownloadSecrets struct {
 	Login    *string `json:"login"`
 	Password *string `json:"password"`
 	Type     *string `json:"type"`
 }
 
-// GetLogin returns DeliverableDownloadSecretsDeliverableDownloadSecretsComponentAuthentication.Login, and is useful for accessing the field via an interface.
-func (v *DeliverableDownloadSecretsDeliverableDownloadSecretsComponentAuthentication) GetLogin() *string {
+// GetLogin returns DeliverableDownloadSecretsWithoutHostDeliverableDownloadSecrets.Login, and is useful for accessing the field via an interface.
+func (v *DeliverableDownloadSecretsWithoutHostDeliverableDownloadSecrets) GetLogin() *string {
 	return v.Login
 }
 
-// GetPassword returns DeliverableDownloadSecretsDeliverableDownloadSecretsComponentAuthentication.Password, and is useful for accessing the field via an interface.
-func (v *DeliverableDownloadSecretsDeliverableDownloadSecretsComponentAuthentication) GetPassword() *string {
+// GetPassword returns DeliverableDownloadSecretsWithoutHostDeliverableDownloadSecrets.Password, and is useful for accessing the field via an interface.
+func (v *DeliverableDownloadSecretsWithoutHostDeliverableDownloadSecrets) GetPassword() *string {
 	return v.Password
 }
 
-// GetType returns DeliverableDownloadSecretsDeliverableDownloadSecretsComponentAuthentication.Type, and is useful for accessing the field via an interface.
-func (v *DeliverableDownloadSecretsDeliverableDownloadSecretsComponentAuthentication) GetType() *string {
+// GetType returns DeliverableDownloadSecretsWithoutHostDeliverableDownloadSecrets.Type, and is useful for accessing the field via an interface.
+func (v *DeliverableDownloadSecretsWithoutHostDeliverableDownloadSecrets) GetType() *string {
 	return v.Type
 }
 
-// DeliverableDownloadSecretsResponse is returned by DeliverableDownloadSecrets on success.
-type DeliverableDownloadSecretsResponse struct {
-	DeliverableDownloadSecrets *DeliverableDownloadSecretsDeliverableDownloadSecretsComponentAuthentication `json:"deliverableDownloadSecrets"`
+// DeliverableDownloadSecretsWithoutHostResponse is returned by DeliverableDownloadSecretsWithoutHost on success.
+type DeliverableDownloadSecretsWithoutHostResponse struct {
+	DeliverableDownloadSecrets *DeliverableDownloadSecretsWithoutHostDeliverableDownloadSecrets `json:"deliverableDownloadSecrets"`
 }
 
-// GetDeliverableDownloadSecrets returns DeliverableDownloadSecretsResponse.DeliverableDownloadSecrets, and is useful for accessing the field via an interface.
-func (v *DeliverableDownloadSecretsResponse) GetDeliverableDownloadSecrets() *DeliverableDownloadSecretsDeliverableDownloadSecretsComponentAuthentication {
+// GetDeliverableDownloadSecrets returns DeliverableDownloadSecretsWithoutHostResponse.DeliverableDownloadSecrets, and is useful for accessing the field via an interface.
+func (v *DeliverableDownloadSecretsWithoutHostResponse) GetDeliverableDownloadSecrets() *DeliverableDownloadSecretsWithoutHostDeliverableDownloadSecrets {
 	return v.DeliverableDownloadSecrets
 }
 
@@ -94986,6 +95032,30 @@ func (v *__DeliverableDownloadSecretsInput) GetDeliverableDigest() string { retu
 
 // GetNamespace returns __DeliverableDownloadSecretsInput.Namespace, and is useful for accessing the field via an interface.
 func (v *__DeliverableDownloadSecretsInput) GetNamespace() *string { return v.Namespace }
+
+// __DeliverableDownloadSecretsWithoutHostInput is used internally by genqlient
+type __DeliverableDownloadSecretsWithoutHostInput struct {
+	InstanceUuid      *string `json:"instanceUuid"`
+	InstanceUri       *string `json:"instanceUri"`
+	DeliverableDigest string  `json:"deliverableDigest"`
+	Namespace         *string `json:"namespace"`
+}
+
+// GetInstanceUuid returns __DeliverableDownloadSecretsWithoutHostInput.InstanceUuid, and is useful for accessing the field via an interface.
+func (v *__DeliverableDownloadSecretsWithoutHostInput) GetInstanceUuid() *string {
+	return v.InstanceUuid
+}
+
+// GetInstanceUri returns __DeliverableDownloadSecretsWithoutHostInput.InstanceUri, and is useful for accessing the field via an interface.
+func (v *__DeliverableDownloadSecretsWithoutHostInput) GetInstanceUri() *string { return v.InstanceUri }
+
+// GetDeliverableDigest returns __DeliverableDownloadSecretsWithoutHostInput.DeliverableDigest, and is useful for accessing the field via an interface.
+func (v *__DeliverableDownloadSecretsWithoutHostInput) GetDeliverableDigest() string {
+	return v.DeliverableDigest
+}
+
+// GetNamespace returns __DeliverableDownloadSecretsWithoutHostInput.Namespace, and is useful for accessing the field via an interface.
+func (v *__DeliverableDownloadSecretsWithoutHostInput) GetNamespace() *string { return v.Namespace }
 
 // __EnrollSigningKeyProgrammaticInput is used internally by genqlient
 type __EnrollSigningKeyProgrammaticInput struct {
@@ -109305,6 +109375,7 @@ query DeliverableDownloadSecrets ($instanceUuid: ID, $instanceUri: String, $deli
 		login
 		password
 		type
+		registryHost
 	}
 }
 `
@@ -109330,6 +109401,49 @@ func DeliverableDownloadSecrets(
 	}
 
 	data_ = &DeliverableDownloadSecretsResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by DeliverableDownloadSecretsWithoutHost.
+const DeliverableDownloadSecretsWithoutHost_Operation = `
+query DeliverableDownloadSecretsWithoutHost ($instanceUuid: ID, $instanceUri: String, $deliverableDigest: String!, $namespace: String) {
+	deliverableDownloadSecrets(instanceUuid: $instanceUuid, instanceUri: $instanceUri, deliverableDigest: $deliverableDigest, namespace: $namespace) {
+		login
+		password
+		type
+	}
+}
+`
+
+// from rearm-cli delSecrets.go
+func DeliverableDownloadSecretsWithoutHost(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	instanceUuid *string,
+	instanceUri *string,
+	deliverableDigest string,
+	namespace *string,
+) (data_ *DeliverableDownloadSecretsWithoutHostResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "DeliverableDownloadSecretsWithoutHost",
+		Query:  DeliverableDownloadSecretsWithoutHost_Operation,
+		Variables: &__DeliverableDownloadSecretsWithoutHostInput{
+			InstanceUuid:      instanceUuid,
+			InstanceUri:       instanceUri,
+			DeliverableDigest: deliverableDigest,
+			Namespace:         namespace,
+		},
+	}
+
+	data_ = &DeliverableDownloadSecretsWithoutHostResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

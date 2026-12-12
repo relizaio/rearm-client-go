@@ -102,6 +102,13 @@ reach). Refresh it whole from a server running the version you target, then rege
 do not hand-edit it. A copy spliced by hand drifts: fields the server added go missing, and
 typed callers cannot reach them. Operations live in `operations/*.graphql`.
 
+As checked in, the copy is a whole bundle plus the type `DeliverableDownloadSecrets` and the return
+type of `deliverableDownloadSecrets`, taken from a newer one. The next refresh is whole again. It
+brings input fields that servers added since (`ArtifactInput.fileCompression` is one): a typed caller
+sends such a field as null and a server without it refuses the request, so give each `omitempty` in
+every operation that reaches its input type, as `ReleaseInputProg.displayedVersion` has it, and
+change the tests that pin the copy.
+
 Without a running server, the same bundle can be dumped offline from a rearm-saas checkout (the
 `buildBundle` that `/api/programmatic/schema` serves), then regenerated as above:
 
@@ -130,6 +137,10 @@ Errors from the server come back as `rearm.GraphQLErrors`; a missing entity is `
 An HTTP error status without GraphQL errors (an ingress page, a JSON body such as the backend's 413)
 is a `*rearm.StatusError` (match it with `errors.As`): its `StatusCode`, the start of a non-JSON
 `Body`, and `RequestBytes`, the size of the request body that was sent.
+
+`DeliverableDownloadSecrets` selects `registryHost`, the registry host the server names for the
+credentials it answers. A server that does not have the field refuses the whole operation;
+`DeliverableDownloadSecretsWithoutHost` is the same operation without it, for such servers.
 
 ### Import summaries
 
