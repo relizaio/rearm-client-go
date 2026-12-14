@@ -7710,6 +7710,8 @@ const (
 	AgentStatusTriggerAnswerConfirmed AgentStatusTrigger = "ANSWER_CONFIRMED"
 	// The coordinator refused an answer marked no change, so it is reviewed as a change (task TPF-171); the task may still wait on the coordinator after it.
 	AgentStatusTriggerAnswerRefused AgentStatusTrigger = "ANSWER_REFUSED"
+	// The coordinator seat or a person allowed the agent of the last sign-off to take the queued task's role again (task TPF-390).
+	AgentStatusTriggerAllowSameAgent AgentStatusTrigger = "ALLOW_SAME_AGENT"
 )
 
 var AllAgentStatusTrigger = []AgentStatusTrigger{
@@ -7737,6 +7739,2612 @@ var AllAgentStatusTrigger = []AgentStatusTrigger{
 	AgentStatusTriggerDeliveryAbandoned,
 	AgentStatusTriggerAnswerConfirmed,
 	AgentStatusTriggerAnswerRefused,
+	AgentStatusTriggerAllowSameAgent,
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask includes the requested fields of the GraphQL type AgentTask.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask struct {
+	// <prefix>-<number>, e.g. RD-42: how people and agents name the task. Immutable; a prefix rename keeps it.
+	Key *string `json:"key"`
+	// The task's number on its board, stamped at registration and never changed (board-documents.md D7).
+	Number      *int    `json:"number"`
+	Uuid        *string `json:"uuid"`
+	Org         *string `json:"org"`
+	Board       *string `json:"board"`
+	ExternalRef *string `json:"externalRef"`
+	Title       *string `json:"title"`
+	// What the task is, beyond its one-line title (board-documents.md section 4.5); set at registration, null on older tasks.
+	Description *string          `json:"description"`
+	SourceUrl   *string          `json:"sourceUrl"`
+	Status      *AgentTaskStatus `json:"status"`
+	// Role the task is queued for / worked in; retained as last role until re-authorized.
+	Role *string `json:"role"`
+	// Coordinator-set priority; polls serve lowest first among ELIGIBLE tasks.
+	OrderIndex *int `json:"orderIndex"`
+	// Declared work level, 0 to 9; null when not set, in which case the board's defaultWorkLevel
+	// applies (effectiveWorkLevel). The default is resolved on read, never written here (RD2-1).
+	WorkLevel *int `json:"workLevel"`
+	// The work level the board reads: workLevel, else the board's defaultWorkLevel, else null (RD2-1).
+	EffectiveWorkLevel *int `json:"effectiveWorkLevel"`
+	// Who last set or cleared the work level after registration, and when (RD2-1).
+	WorkLevelSetBy *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor `json:"workLevelSetBy"`
+	WorkLevelSetAt *string                                                                                                  `json:"workLevelSetAt"`
+	// The task's group, one or none (task-groups-and-tags.md D2, task RD2-29).
+	Group *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskGroupTaskGroupRef `json:"group"`
+	// Free labels (D8): the key is the label; the value is stored, not shown in v1.
+	Tags []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskTagsTagRecord `json:"tags"`
+	// The keys of the groups its group waits on that still have an open task; empty when it waits on none (D4).
+	WaitingOnGroups []*string `json:"waitingOnGroups"`
+	// Tasks that must be COMPLETED before this one is assignable (coordinator-declared, gate-enforced).
+	DependsOn []*string `json:"dependsOn"`
+	// Per-task add-only human gate: the next sign-off, whatever the role, parks the task for human review.
+	RequireHumanReview *bool `json:"requireHumanReview"`
+	// Hold state while ON_HOLD; null otherwise.
+	Hold       *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold                              `json:"hold"`
+	Assignment *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment `json:"assignment"`
+	SignOffs   []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff        `json:"signOffs"`
+	Returns    []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn          `json:"returns"`
+	// The design checkpoint the task last reached (task SPLIT-5); null when it never reached one.
+	DesignCheckpoint *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint `json:"designCheckpoint"`
+	// The waiver the design's author put on its newest round (task TPF-152); null when none.
+	DesignCheckpointWaiver *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver `json:"designCheckpointWaiver"`
+	// Present on a split child marked designFromParent: the parent's reviewed rounds that stand as this task's design.
+	CarriedDesign *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign `json:"carriedDesign"`
+	// The newest split request a hop made on the task (task SPLIT-9); null when none was ever made.
+	SplitRequest *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest `json:"splitRequest"`
+	// Assignments a person ended by unassigning the task, oldest first (task RD3-4).
+	Unassignments []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment `json:"unassignments"`
+	ParentTask    *string                                                                                                              `json:"parentTask"`
+	ChildTasks    []*string                                                                                                            `json:"childTasks"`
+	// Every session that ever held the assignment.
+	Sessions            []*string `json:"sessions"`
+	PrUrls              []*string `json:"prUrls"`
+	RegisteredBySession *string   `json:"registeredBySession"`
+	CreatedDate         *string   `json:"createdDate"`
+	CompletedAt         *string   `json:"completedAt"`
+	// The linked PRs (prUrls) as ReARM knows them from CI's PR registrations, resolved per read.
+	// A task completes when every one has merged; registered false means CI never reported the URL.
+	PullRequests []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest `json:"pullRequests"`
+	// Append-only status transition log, oldest first.
+	StatusHistory []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange `json:"statusHistory"`
+	// The same-agent allowance while it stands (task TPF-390); null otherwise, and null for a blind reader.
+	SameAgentAllowance *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance `json:"sameAgentAllowance"`
+	// When the task was last reopened; null when never.
+	ReopenedAt *string `json:"reopenedAt"`
+	// How many times the task has been reopened. A second reopen is a signal to split or cancel.
+	ReopenCount *int `json:"reopenCount"`
+	// Every reopen, oldest first: the role it went back to, when, by whom and why.
+	Reopens []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen `json:"reopens"`
+	// Who last set orderIndex, the coordinator or a person, and when.
+	OrderSetBy *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor `json:"orderSetBy"`
+	OrderSetAt *string                                                                                              `json:"orderSetAt"`
+	// Required roles a person completed the task without, having said why in the completing status change.
+	RequiredRolesSkipped []*string `json:"requiredRolesSkipped"`
+	// OPTIONAL roles routing's own walk passed over because their runWhen was not met (task TPF-155), oldest first; a role runs
+	// later only when the coordinator names it or a later walk finds its condition met. Never a REQUIRED role.
+	RolesSkippedByCondition []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip `json:"rolesSkippedByCondition"`
+	// Who is waiting on whom, innermost last. Empty when nothing is outstanding.
+	QuestionStack []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame `json:"questionStack"`
+}
+
+// GetKey returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Key, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetKey() *string {
+	return v.Key
+}
+
+// GetNumber returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Number, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetNumber() *int {
+	return v.Number
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetUuid() *string {
+	return v.Uuid
+}
+
+// GetOrg returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Org, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetOrg() *string {
+	return v.Org
+}
+
+// GetBoard returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Board, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetBoard() *string {
+	return v.Board
+}
+
+// GetExternalRef returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.ExternalRef, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetExternalRef() *string {
+	return v.ExternalRef
+}
+
+// GetTitle returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Title, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetTitle() *string {
+	return v.Title
+}
+
+// GetDescription returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Description, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetDescription() *string {
+	return v.Description
+}
+
+// GetSourceUrl returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.SourceUrl, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetSourceUrl() *string {
+	return v.SourceUrl
+}
+
+// GetStatus returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Status, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetStatus() *AgentTaskStatus {
+	return v.Status
+}
+
+// GetRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Role, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetRole() *string {
+	return v.Role
+}
+
+// GetOrderIndex returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.OrderIndex, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetOrderIndex() *int {
+	return v.OrderIndex
+}
+
+// GetWorkLevel returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.WorkLevel, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetWorkLevel() *int {
+	return v.WorkLevel
+}
+
+// GetEffectiveWorkLevel returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.EffectiveWorkLevel, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetEffectiveWorkLevel() *int {
+	return v.EffectiveWorkLevel
+}
+
+// GetWorkLevelSetBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.WorkLevelSetBy, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetWorkLevelSetBy() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor {
+	return v.WorkLevelSetBy
+}
+
+// GetWorkLevelSetAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.WorkLevelSetAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetWorkLevelSetAt() *string {
+	return v.WorkLevelSetAt
+}
+
+// GetGroup returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Group, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetGroup() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskGroupTaskGroupRef {
+	return v.Group
+}
+
+// GetTags returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Tags, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetTags() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskTagsTagRecord {
+	return v.Tags
+}
+
+// GetWaitingOnGroups returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.WaitingOnGroups, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetWaitingOnGroups() []*string {
+	return v.WaitingOnGroups
+}
+
+// GetDependsOn returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.DependsOn, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetDependsOn() []*string {
+	return v.DependsOn
+}
+
+// GetRequireHumanReview returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.RequireHumanReview, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetRequireHumanReview() *bool {
+	return v.RequireHumanReview
+}
+
+// GetHold returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Hold, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetHold() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold {
+	return v.Hold
+}
+
+// GetAssignment returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Assignment, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetAssignment() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment {
+	return v.Assignment
+}
+
+// GetSignOffs returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.SignOffs, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetSignOffs() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff {
+	return v.SignOffs
+}
+
+// GetReturns returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Returns, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetReturns() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn {
+	return v.Returns
+}
+
+// GetDesignCheckpoint returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.DesignCheckpoint, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetDesignCheckpoint() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint {
+	return v.DesignCheckpoint
+}
+
+// GetDesignCheckpointWaiver returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.DesignCheckpointWaiver, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetDesignCheckpointWaiver() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver {
+	return v.DesignCheckpointWaiver
+}
+
+// GetCarriedDesign returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.CarriedDesign, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetCarriedDesign() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign {
+	return v.CarriedDesign
+}
+
+// GetSplitRequest returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.SplitRequest, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetSplitRequest() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest {
+	return v.SplitRequest
+}
+
+// GetUnassignments returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Unassignments, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetUnassignments() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment {
+	return v.Unassignments
+}
+
+// GetParentTask returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.ParentTask, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetParentTask() *string {
+	return v.ParentTask
+}
+
+// GetChildTasks returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.ChildTasks, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetChildTasks() []*string {
+	return v.ChildTasks
+}
+
+// GetSessions returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Sessions, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetSessions() []*string {
+	return v.Sessions
+}
+
+// GetPrUrls returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.PrUrls, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetPrUrls() []*string {
+	return v.PrUrls
+}
+
+// GetRegisteredBySession returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.RegisteredBySession, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetRegisteredBySession() *string {
+	return v.RegisteredBySession
+}
+
+// GetCreatedDate returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.CreatedDate, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetCreatedDate() *string {
+	return v.CreatedDate
+}
+
+// GetCompletedAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.CompletedAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetCompletedAt() *string {
+	return v.CompletedAt
+}
+
+// GetPullRequests returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.PullRequests, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetPullRequests() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest {
+	return v.PullRequests
+}
+
+// GetStatusHistory returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.StatusHistory, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetStatusHistory() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange {
+	return v.StatusHistory
+}
+
+// GetSameAgentAllowance returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.SameAgentAllowance, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetSameAgentAllowance() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance {
+	return v.SameAgentAllowance
+}
+
+// GetReopenedAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.ReopenedAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetReopenedAt() *string {
+	return v.ReopenedAt
+}
+
+// GetReopenCount returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.ReopenCount, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetReopenCount() *int {
+	return v.ReopenCount
+}
+
+// GetReopens returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.Reopens, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetReopens() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen {
+	return v.Reopens
+}
+
+// GetOrderSetBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.OrderSetBy, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetOrderSetBy() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor {
+	return v.OrderSetBy
+}
+
+// GetOrderSetAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.OrderSetAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetOrderSetAt() *string {
+	return v.OrderSetAt
+}
+
+// GetRequiredRolesSkipped returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.RequiredRolesSkipped, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetRequiredRolesSkipped() []*string {
+	return v.RequiredRolesSkipped
+}
+
+// GetRolesSkippedByCondition returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.RolesSkippedByCondition, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetRolesSkippedByCondition() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip {
+	return v.RolesSkippedByCondition
+}
+
+// GetQuestionStack returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask.QuestionStack, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask) GetQuestionStack() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame {
+	return v.QuestionStack
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment includes the requested fields of the GraphQL type AgentTaskWorkAssignment.
+// The GraphQL type's documentation follows.
+//
+// The single live assignment -- bound to session liveness, ended on any session close.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment struct {
+	Session       *string `json:"session"`
+	Agent         *string `json:"agent"`
+	Role          *string `json:"role"`
+	AssignedAt    *string `json:"assignedAt"`
+	PromptVersion *string `json:"promptVersion"`
+}
+
+// GetSession returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment.Session, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment) GetSession() *string {
+	return v.Session
+}
+
+// GetAgent returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment.Agent, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment) GetAgent() *string {
+	return v.Agent
+}
+
+// GetRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment.Role, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment) GetRole() *string {
+	return v.Role
+}
+
+// GetAssignedAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment.AssignedAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment) GetAssignedAt() *string {
+	return v.AssignedAt
+}
+
+// GetPromptVersion returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment.PromptVersion, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskAssignmentAgentTaskWorkAssignment) GetPromptVersion() *string {
+	return v.PromptVersion
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign includes the requested fields of the GraphQL type AgentTaskCarriedDesign.
+// The GraphQL type's documentation follows.
+//
+// The parent's reviewed design a split child marked designFromParent builds from (task TPF-161). Written once by the split.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign struct {
+	ParentTask string                                                                                                                     `json:"parentTask"`
+	ParentKey  string                                                                                                                     `json:"parentKey"`
+	Rounds     []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound `json:"rounds"`
+	Roles      []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole   `json:"roles"`
+	At         string                                                                                                                     `json:"at"`
+	By         *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor                  `json:"by"`
+	// Server-resolved: every carried role is live.
+	Standing bool `json:"standing"`
+}
+
+// GetParentTask returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign.ParentTask, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign) GetParentTask() string {
+	return v.ParentTask
+}
+
+// GetParentKey returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign.ParentKey, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign) GetParentKey() string {
+	return v.ParentKey
+}
+
+// GetRounds returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign.Rounds, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign) GetRounds() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound {
+	return v.Rounds
+}
+
+// GetRoles returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign.Roles, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign) GetRoles() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole {
+	return v.Roles
+}
+
+// GetAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign.At, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign) GetAt() string {
+	return v.At
+}
+
+// GetBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign.By, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign) GetBy() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor {
+	return v.By
+}
+
+// GetStanding returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign.Standing, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesign) GetStanding() bool {
+	return v.Standing
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole includes the requested fields of the GraphQL type AgentTaskCarriedRole.
+// The GraphQL type's documentation follows.
+//
+// One design-stage role a split child counts as passed through the carried rounds (task TPF-161).
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole struct {
+	Role     string  `json:"role"`
+	RoleUuid *string `json:"roleUuid"`
+	// The parent sign-off this carry rests on: when it was signed, by which session, or by which person.
+	SignedOffAt *string `json:"signedOffAt"`
+	// The signing session; null for a person's sign-off and on a blind read. A person is marked by reviewedBy only.
+	Session    *string                                                                                                                                    `json:"session"`
+	ReviewedBy *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor `json:"reviewedBy"`
+	// True when that sign-off was REJECTED and a person decided over its items (the board's existing pass rule).
+	DecidedOver bool `json:"decidedOver"`
+	// Server-resolved: the carried pass still rests on the carried rounds (no reopen to this role and no round of its inputs published by this task since the split).
+	Live bool `json:"live"`
+}
+
+// GetRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole.Role, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole) GetRole() string {
+	return v.Role
+}
+
+// GetRoleUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole.RoleUuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole) GetRoleUuid() *string {
+	return v.RoleUuid
+}
+
+// GetSignedOffAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole.SignedOffAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole) GetSignedOffAt() *string {
+	return v.SignedOffAt
+}
+
+// GetSession returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole.Session, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole) GetSession() *string {
+	return v.Session
+}
+
+// GetReviewedBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole.ReviewedBy, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole) GetReviewedBy() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor {
+	return v.ReviewedBy
+}
+
+// GetDecidedOver returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole.DecidedOver, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole) GetDecidedOver() bool {
+	return v.DecidedOver
+}
+
+// GetLive returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole.Live, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRole) GetLive() bool {
+	return v.Live
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRolesAgentTaskCarriedRoleReviewedByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound includes the requested fields of the GraphQL type AgentTaskCarriedRound.
+// The GraphQL type's documentation follows.
+//
+// One parent round a split child carries as its design (task TPF-161).
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound struct {
+	Specification SpecificationType `json:"specification"`
+	Release       string            `json:"release"`
+	Round         *int              `json:"round"`
+	Path          *string           `json:"path"`
+}
+
+// GetSpecification returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound.Specification, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound) GetSpecification() SpecificationType {
+	return v.Specification
+}
+
+// GetRelease returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound.Release, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound) GetRelease() string {
+	return v.Release
+}
+
+// GetRound returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound.Round, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound) GetRound() *int {
+	return v.Round
+}
+
+// GetPath returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound.Path, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskCarriedDesignRoundsAgentTaskCarriedRound) GetPath() *string {
+	return v.Path
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint includes the requested fields of the GraphQL type AgentTaskDesignCheckpoint.
+// The GraphQL type's documentation follows.
+//
+// The stop before a role that carries coordinatorCheckpoint (task SPLIT-5): the task's design was reviewed and the
+// coordinator reads it before that role is queued. Rewritten each time the checkpoint is reached; only the server writes it.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint struct {
+	// When routing first stopped the task here; kept while the record stays PENDING.
+	ReachedAt string `json:"reachedAt"`
+	// The role of the task's last hop when it was reached.
+	AfterRole *string `json:"afterRole"`
+	// The flagged role the checkpoint precedes.
+	BeforeRole string `json:"beforeRole"`
+	// The design rounds the checkpoint is about, in role order: what the ALERT names and what a split pins on every child.
+	Design []string                       `json:"design"`
+	State  AgentTaskDesignCheckpointState `json:"state"`
+	// Who sent it on or split it; null while PENDING.
+	SettledBy *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor `json:"settledBy"`
+	SettledAt *string                                                                                                             `json:"settledAt"`
+	// Why it was settled, e.g. "authorized for coder" or "2 children: SPLIT-7, SPLIT-8".
+	Note *string `json:"note"`
+}
+
+// GetReachedAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint.ReachedAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint) GetReachedAt() string {
+	return v.ReachedAt
+}
+
+// GetAfterRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint.AfterRole, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint) GetAfterRole() *string {
+	return v.AfterRole
+}
+
+// GetBeforeRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint.BeforeRole, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint) GetBeforeRole() string {
+	return v.BeforeRole
+}
+
+// GetDesign returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint.Design, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint) GetDesign() []string {
+	return v.Design
+}
+
+// GetState returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint.State, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint) GetState() AgentTaskDesignCheckpointState {
+	return v.State
+}
+
+// GetSettledBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint.SettledBy, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint) GetSettledBy() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor {
+	return v.SettledBy
+}
+
+// GetSettledAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint.SettledAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint) GetSettledAt() *string {
+	return v.SettledAt
+}
+
+// GetNote returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint.Note, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpoint) GetNote() *string {
+	return v.Note
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointSettledByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver includes the requested fields of the GraphQL type AgentTaskDesignCheckpointWaiver.
+// The GraphQL type's documentation follows.
+//
+// The architect's --no-split on a design round (task TPF-152): the task does not stop at a coordinatorCheckpoint while
+// this round is the newest ARCHITECTURE round and the board's architectCheckpointWaiver is on. Written by the sign-off
+// only; cleared by a reopen to a design role or by a new round without the flag. For a role marked blindReview,
+// bySession, byAgent and note read null: the reviewer reads the work, not the worker's account of it.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver struct {
+	BySession *string `json:"bySession"`
+	ByAgent   *string `json:"byAgent"`
+	Role      string  `json:"role"`
+	RoleUuid  *string `json:"roleUuid"`
+	At        string  `json:"at"`
+	// The ARCHITECTURE release the waiver names.
+	DesignRound string  `json:"designRound"`
+	Note        *string `json:"note"`
+	// Whether routing would honour the waiver now (task TPF-152, W5): the board's architectCheckpointWaiver is on,
+	// designRound is the task's newest agent-published ARCHITECTURE round at or above ASSEMBLED, and no reopen to a
+	// design role is newer than the waiver. Resolved by the server on read; the CLI and the UI print it as is.
+	Standing bool `json:"standing"`
+}
+
+// GetBySession returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver.BySession, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver) GetBySession() *string {
+	return v.BySession
+}
+
+// GetByAgent returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver.ByAgent, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver) GetByAgent() *string {
+	return v.ByAgent
+}
+
+// GetRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver.Role, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver) GetRole() string {
+	return v.Role
+}
+
+// GetRoleUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver.RoleUuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver) GetRoleUuid() *string {
+	return v.RoleUuid
+}
+
+// GetAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver.At, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver) GetAt() string {
+	return v.At
+}
+
+// GetDesignRound returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver.DesignRound, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver) GetDesignRound() string {
+	return v.DesignRound
+}
+
+// GetNote returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver.Note, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver) GetNote() *string {
+	return v.Note
+}
+
+// GetStanding returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver.Standing, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskDesignCheckpointWaiver) GetStanding() bool {
+	return v.Standing
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskGroupTaskGroupRef includes the requested fields of the GraphQL type TaskGroupRef.
+// The GraphQL type's documentation follows.
+//
+// The group a task belongs to.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskGroupTaskGroupRef struct {
+	Uuid *string `json:"uuid"`
+	Key  *string `json:"key"`
+	Name *string `json:"name"`
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskGroupTaskGroupRef.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskGroupTaskGroupRef) GetUuid() *string {
+	return v.Uuid
+}
+
+// GetKey returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskGroupTaskGroupRef.Key, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskGroupTaskGroupRef) GetKey() *string {
+	return v.Key
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskGroupTaskGroupRef.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskGroupTaskGroupRef) GetName() *string {
+	return v.Name
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold includes the requested fields of the GraphQL type AgentTaskHold.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold struct {
+	Level *AgentTaskHoldLevel `json:"level"`
+	Kind  *AgentTaskHoldKind  `json:"kind"`
+	// Role whose sign-off is under review; set when kind = HUMAN_GATE.
+	GateRole *string                                                                                              `json:"gateRole"`
+	Reason   *string                                                                                              `json:"reason"`
+	HeldBy   *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor `json:"heldBy"`
+	HeldAt   *string                                                                                              `json:"heldAt"`
+	// The routing stop that placed the hold; null on any other hold. A no-progress or cycle-cap stop at
+	// COORDINATOR level is the coordinator's to lift once; at OPERATOR level it is the operator's
+	// (task c0a2134c).
+	Stop *AgentTaskHoldStop `json:"stop"`
+}
+
+// GetLevel returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold.Level, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold) GetLevel() *AgentTaskHoldLevel {
+	return v.Level
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold) GetKind() *AgentTaskHoldKind {
+	return v.Kind
+}
+
+// GetGateRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold.GateRole, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold) GetGateRole() *string {
+	return v.GateRole
+}
+
+// GetReason returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold.Reason, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold) GetReason() *string {
+	return v.Reason
+}
+
+// GetHeldBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold.HeldBy, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold) GetHeldBy() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor {
+	return v.HeldBy
+}
+
+// GetHeldAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold.HeldAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold) GetHeldAt() *string {
+	return v.HeldAt
+}
+
+// GetStop returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold.Stop, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHold) GetStop() *AgentTaskHoldStop {
+	return v.Stop
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskHoldHeldByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskOrderSetByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest includes the requested fields of the GraphQL type AgentTaskPullRequest.
+// The GraphQL type's documentation follows.
+//
+// A task's linked PR, from the PR rows CI registers.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest struct {
+	Url *string `json:"url"`
+	// OPEN, CLOSED or MERGED; null when unregistered.
+	State        *string `json:"state"`
+	TargetBranch *string `json:"targetBranch"`
+	MergedDate   *string `json:"mergedDate"`
+	// Commits ReARM recorded on the PR's target branch since the task's newest round started (task RD4-2): "base
+	// moved: N commits since your round". From CI reports of builds on that branch, so a merge nobody reported is
+	// not counted; it says nothing about whether the PR still merges. Null when the PR is not registered here, the
+	// round recorded no base, or the branch has no entry at all -- never zero for those.
+	BaseMovedBy *int `json:"baseMovedBy"`
+	// False when no PR row has this URL: the repository's CI is not reporting PRs.
+	Registered *bool `json:"registered"`
+	// The PR's newest commit sha as CI last reported it; null when unregistered (task 3b97ccfd).
+	Head *string `json:"head"`
+	// How delivery counts this PR now (task t20261010-033522-23606): WAITING, DELIVERED, BLOCKED (closed unmerged or
+	// declared abandoned) or SUPERSEDED. A passing test report names a head for each linked PR except a SUPERSEDED
+	// one or one declared abandoned.
+	// On a board whose delivery.mode is NONE, delivery does not wait on PRs at all; this is the PR's own reading.
+	Unit *AgentDeliveryUnit `json:"unit"`
+}
+
+// GetUrl returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest.Url, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest) GetUrl() *string {
+	return v.Url
+}
+
+// GetState returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest.State, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest) GetState() *string {
+	return v.State
+}
+
+// GetTargetBranch returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest.TargetBranch, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest) GetTargetBranch() *string {
+	return v.TargetBranch
+}
+
+// GetMergedDate returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest.MergedDate, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest) GetMergedDate() *string {
+	return v.MergedDate
+}
+
+// GetBaseMovedBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest.BaseMovedBy, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest) GetBaseMovedBy() *int {
+	return v.BaseMovedBy
+}
+
+// GetRegistered returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest.Registered, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest) GetRegistered() *bool {
+	return v.Registered
+}
+
+// GetHead returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest.Head, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest) GetHead() *string {
+	return v.Head
+}
+
+// GetUnit returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest.Unit, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskPullRequestsAgentTaskPullRequest) GetUnit() *AgentDeliveryUnit {
+	return v.Unit
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame includes the requested fields of the GraphQL type AgentQuestionFrame.
+// The GraphQL type's documentation follows.
+//
+// One unanswered question: who asked, about what, and who is expected to answer.
+//
+// Questions nest -- a tester asks the coder, who cannot answer without asking the architect -- so
+// each answer pops one frame and the chain unwinds to whoever started it.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame struct {
+	AskingRole    *string `json:"askingRole"`
+	AskingSession *string `json:"askingSession"`
+	AskingAgent   *string `json:"askingAgent"`
+	// The index release carrying the items.
+	QuestionsRelease *string `json:"questionsRelease"`
+	// The role that produces the questioned input; null while the coordinator is deciding who that is.
+	AnsweringRole *string `json:"answeringRole"`
+	AskedAt       *string `json:"askedAt"`
+}
+
+// GetAskingRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame.AskingRole, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame) GetAskingRole() *string {
+	return v.AskingRole
+}
+
+// GetAskingSession returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame.AskingSession, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame) GetAskingSession() *string {
+	return v.AskingSession
+}
+
+// GetAskingAgent returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame.AskingAgent, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame) GetAskingAgent() *string {
+	return v.AskingAgent
+}
+
+// GetQuestionsRelease returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame.QuestionsRelease, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame) GetQuestionsRelease() *string {
+	return v.QuestionsRelease
+}
+
+// GetAnsweringRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame.AnsweringRole, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame) GetAnsweringRole() *string {
+	return v.AnsweringRole
+}
+
+// GetAskedAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame.AskedAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskQuestionStackAgentQuestionFrame) GetAskedAt() *string {
+	return v.AskedAt
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen includes the requested fields of the GraphQL type AgentTaskReopen.
+// The GraphQL type's documentation follows.
+//
+// A completed task sent back to a role.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen struct {
+	Role     *string                                                                                                            `json:"role"`
+	RoleUuid *string                                                                                                            `json:"roleUuid"`
+	At       *string                                                                                                            `json:"at"`
+	By       *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor `json:"by"`
+	Reason   *string                                                                                                            `json:"reason"`
+}
+
+// GetRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen.Role, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen) GetRole() *string {
+	return v.Role
+}
+
+// GetRoleUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen.RoleUuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen) GetRoleUuid() *string {
+	return v.RoleUuid
+}
+
+// GetAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen.At, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen) GetAt() *string {
+	return v.At
+}
+
+// GetBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen.By, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen) GetBy() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor {
+	return v.By
+}
+
+// GetReason returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen.Reason, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopen) GetReason() *string {
+	return v.Reason
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReopensAgentTaskReopenByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn includes the requested fields of the GraphQL type AgentTaskReturn.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn struct {
+	Role        *string                `json:"role"`
+	Agent       *string                `json:"agent"`
+	Session     *string                `json:"session"`
+	Reason      *AgentTaskReturnReason `json:"reason"`
+	Description *string                `json:"description"`
+	ReturnedAt  *string                `json:"returnedAt"`
+	// What this hop consumed before it was handed back. A returned hop still costs money.
+	Usage *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage `json:"usage"`
+	// How far this hop went over its allowance: null when the allowance or the cost is unknown, 0 within it.
+	OverAllowanceMicros *int64 `json:"overAllowanceMicros"`
+}
+
+// GetRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn.Role, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn) GetRole() *string {
+	return v.Role
+}
+
+// GetAgent returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn.Agent, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn) GetAgent() *string {
+	return v.Agent
+}
+
+// GetSession returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn.Session, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn) GetSession() *string {
+	return v.Session
+}
+
+// GetReason returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn.Reason, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn) GetReason() *AgentTaskReturnReason {
+	return v.Reason
+}
+
+// GetDescription returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn.Description, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn) GetDescription() *string {
+	return v.Description
+}
+
+// GetReturnedAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn.ReturnedAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn) GetReturnedAt() *string {
+	return v.ReturnedAt
+}
+
+// GetUsage returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn.Usage, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn) GetUsage() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage {
+	return v.Usage
+}
+
+// GetOverAllowanceMicros returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn.OverAllowanceMicros, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturn) GetOverAllowanceMicros() *int64 {
+	return v.OverAllowanceMicros
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage includes the requested fields of the GraphQL type HopUsage.
+// The GraphQL type's documentation follows.
+//
+// One hop's consumption, taken when the hop ended. Rows its session reports
+// later are folded in (refreshedAt); rows are never re-priced, so the figure
+// only ever grows by rows.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage struct {
+	HopUsageFields `json:"-"`
+}
+
+// GetDerivedCostMicros returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage.DerivedCostMicros, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage) GetDerivedCostMicros() *int64 {
+	return v.HopUsageFields.DerivedCostMicros
+}
+
+// GetCostComplete returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage.CostComplete, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage) GetCostComplete() *bool {
+	return v.HopUsageFields.CostComplete
+}
+
+// GetAllowanceMicros returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage.AllowanceMicros, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage) GetAllowanceMicros() *int64 {
+	return v.HopUsageFields.AllowanceMicros
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.HopUsageFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage struct {
+	DerivedCostMicros *int64 `json:"derivedCostMicros"`
+
+	CostComplete *bool `json:"costComplete"`
+
+	AllowanceMicros *int64 `json:"allowanceMicros"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskReturnsAgentTaskReturnUsageHopUsage
+
+	retval.DerivedCostMicros = v.HopUsageFields.DerivedCostMicros
+	retval.CostComplete = v.HopUsageFields.CostComplete
+	retval.AllowanceMicros = v.HopUsageFields.AllowanceMicros
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip includes the requested fields of the GraphQL type AgentTaskConditionSkip.
+// The GraphQL type's documentation follows.
+//
+// One pass-over of a conditional role by routing (task TPF-155).
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip struct {
+	Role     string  `json:"role"`
+	RoleUuid *string `json:"roleUuid"`
+	// Why: 'runWhen not met: no mutation tag', or 'runWhen not met: tagged <key>'.
+	Reason string `json:"reason"`
+	At     string `json:"at"`
+	// Always routing.
+	By *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor `json:"by"`
+	// Document types a later role may start without, because only this role produces them.
+	Waives []SpecificationType `json:"waives"`
+	// Whether this entry is the role's current one: no sign-off of the role and no reopen to it since at. Resolved by the server; clients print it and derive nothing.
+	Live bool `json:"live"`
+}
+
+// GetRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip.Role, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip) GetRole() string {
+	return v.Role
+}
+
+// GetRoleUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip.RoleUuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip) GetRoleUuid() *string {
+	return v.RoleUuid
+}
+
+// GetReason returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip.Reason, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip) GetReason() string {
+	return v.Reason
+}
+
+// GetAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip.At, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip) GetAt() string {
+	return v.At
+}
+
+// GetBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip.By, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip) GetBy() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor {
+	return v.By
+}
+
+// GetWaives returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip.Waives, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip) GetWaives() []SpecificationType {
+	return v.Waives
+}
+
+// GetLive returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip.Live, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkip) GetLive() bool {
+	return v.Live
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskRolesSkippedByConditionAgentTaskConditionSkipByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance includes the requested fields of the GraphQL type AgentTaskSameAgentAllowance.
+// The GraphQL type's documentation follows.
+//
+// The decision that the agent of the task's last sign-off may take the task's role again, past the same-agent
+// rule (task TPF-390): one task, one role, one agent, one sign-off.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance struct {
+	SameAgentAllowanceFields `json:"-"`
+}
+
+// GetRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance.Role, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance) GetRole() *string {
+	return v.SameAgentAllowanceFields.Role
+}
+
+// GetRoleUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance.RoleUuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance) GetRoleUuid() *string {
+	return v.SameAgentAllowanceFields.RoleUuid
+}
+
+// GetAgent returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance.Agent, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance) GetAgent() *string {
+	return v.SameAgentAllowanceFields.Agent
+}
+
+// GetAgainstSignedOffAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance.AgainstSignedOffAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance) GetAgainstSignedOffAt() *string {
+	return v.SameAgentAllowanceFields.AgainstSignedOffAt
+}
+
+// GetGrantedBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance.GrantedBy, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance) GetGrantedBy() *SameAgentAllowanceFieldsGrantedByAgentActor {
+	return v.SameAgentAllowanceFields.GrantedBy
+}
+
+// GetGrantedAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance.GrantedAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance) GetGrantedAt() *string {
+	return v.SameAgentAllowanceFields.GrantedAt
+}
+
+// GetReason returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance.Reason, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance) GetReason() *string {
+	return v.SameAgentAllowanceFields.Reason
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.SameAgentAllowanceFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance struct {
+	Role *string `json:"role"`
+
+	RoleUuid *string `json:"roleUuid"`
+
+	Agent *string `json:"agent"`
+
+	AgainstSignedOffAt *string `json:"againstSignedOffAt"`
+
+	GrantedBy *SameAgentAllowanceFieldsGrantedByAgentActor `json:"grantedBy"`
+
+	GrantedAt *string `json:"grantedAt"`
+
+	Reason *string `json:"reason"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSameAgentAllowance
+
+	retval.Role = v.SameAgentAllowanceFields.Role
+	retval.RoleUuid = v.SameAgentAllowanceFields.RoleUuid
+	retval.Agent = v.SameAgentAllowanceFields.Agent
+	retval.AgainstSignedOffAt = v.SameAgentAllowanceFields.AgainstSignedOffAt
+	retval.GrantedBy = v.SameAgentAllowanceFields.GrantedBy
+	retval.GrantedAt = v.SameAgentAllowanceFields.GrantedAt
+	retval.Reason = v.SameAgentAllowanceFields.Reason
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff includes the requested fields of the GraphQL type AgentTaskSignOff.
+// The GraphQL type's documentation follows.
+//
+// Append-only per-hop sign-off stored in ReARM; promptVersion pins the served prompt the agent assumed.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff struct {
+	Role          *string              `json:"role"`
+	Agent         *string              `json:"agent"`
+	Session       *string              `json:"session"`
+	AssignedAt    *string              `json:"assignedAt"`
+	SignedOffAt   *string              `json:"signedOffAt"`
+	Outcome       *AgentSignOffOutcome `json:"outcome"`
+	Note          *string              `json:"note"`
+	PromptVersion *string              `json:"promptVersion"`
+	// Reviewer identity of a HUMAN sign-off (human role stage or gate verdict); null on agent sign-offs. Non-null reviewedBy IS the human marker.
+	ReviewedBy *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor `json:"reviewedBy"`
+	// What this hop consumed, snapshotted when the hop closed and filled in by reports its session sends afterwards (refreshedAt). Null on human sign-offs and on hops that predate usage reporting.
+	Usage *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage `json:"usage"`
+	// How far this hop went over its allowance: null when the allowance or the cost is unknown, 0 within it.
+	OverAllowanceMicros *int64 `json:"overAllowanceMicros"`
+}
+
+// GetRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff.Role, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff) GetRole() *string {
+	return v.Role
+}
+
+// GetAgent returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff.Agent, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff) GetAgent() *string {
+	return v.Agent
+}
+
+// GetSession returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff.Session, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff) GetSession() *string {
+	return v.Session
+}
+
+// GetAssignedAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff.AssignedAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff) GetAssignedAt() *string {
+	return v.AssignedAt
+}
+
+// GetSignedOffAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff.SignedOffAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff) GetSignedOffAt() *string {
+	return v.SignedOffAt
+}
+
+// GetOutcome returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff.Outcome, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff) GetOutcome() *AgentSignOffOutcome {
+	return v.Outcome
+}
+
+// GetNote returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff.Note, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff) GetNote() *string {
+	return v.Note
+}
+
+// GetPromptVersion returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff.PromptVersion, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff) GetPromptVersion() *string {
+	return v.PromptVersion
+}
+
+// GetReviewedBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff.ReviewedBy, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff) GetReviewedBy() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor {
+	return v.ReviewedBy
+}
+
+// GetUsage returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff.Usage, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff) GetUsage() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage {
+	return v.Usage
+}
+
+// GetOverAllowanceMicros returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff.OverAllowanceMicros, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOff) GetOverAllowanceMicros() *int64 {
+	return v.OverAllowanceMicros
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffReviewedByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage includes the requested fields of the GraphQL type HopUsage.
+// The GraphQL type's documentation follows.
+//
+// One hop's consumption, taken when the hop ended. Rows its session reports
+// later are folded in (refreshedAt); rows are never re-priced, so the figure
+// only ever grows by rows.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage struct {
+	HopUsageFields `json:"-"`
+}
+
+// GetDerivedCostMicros returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage.DerivedCostMicros, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage) GetDerivedCostMicros() *int64 {
+	return v.HopUsageFields.DerivedCostMicros
+}
+
+// GetCostComplete returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage.CostComplete, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage) GetCostComplete() *bool {
+	return v.HopUsageFields.CostComplete
+}
+
+// GetAllowanceMicros returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage.AllowanceMicros, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage) GetAllowanceMicros() *int64 {
+	return v.HopUsageFields.AllowanceMicros
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.HopUsageFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage struct {
+	DerivedCostMicros *int64 `json:"derivedCostMicros"`
+
+	CostComplete *bool `json:"costComplete"`
+
+	AllowanceMicros *int64 `json:"allowanceMicros"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSignOffsAgentTaskSignOffUsageHopUsage
+
+	retval.DerivedCostMicros = v.HopUsageFields.DerivedCostMicros
+	retval.CostComplete = v.HopUsageFields.CostComplete
+	retval.AllowanceMicros = v.HopUsageFields.AllowanceMicros
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest includes the requested fields of the GraphQL type AgentTaskSplitRequest.
+// The GraphQL type's documentation follows.
+//
+// A role's request that the task be split (task SPLIT-9): a return with reason SPLIT. Rewritten by each such return;
+// settled SPLIT by the coordinator's split, DECLINED by its authorize or lift naming a role, with the note, or LAPSED
+// when the task left the coordinator any other way (routed by routing, hold lifted without a role, completed,
+// cancelled), the note naming the verb. Only the server writes it.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest struct {
+	RequestedAt string  `json:"requestedAt"`
+	Role        string  `json:"role"`
+	RoleUuid    *string `json:"roleUuid"`
+	// The requesting session; null on a blind read.
+	Session *string `json:"session"`
+	// The one-line why; null on a blind read.
+	Description *string `json:"description"`
+	// The children the requester proposes, in the split's own shape; empty when none, and on a blind read.
+	ProposedChildren []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild `json:"proposedChildren"`
+	State            AgentTaskSplitRequestState                                                                                                        `json:"state"`
+	// Who split, declined or lapsed it; null while REQUESTED.
+	SettledBy *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor `json:"settledBy"`
+	SettledAt *string                                                                                                         `json:"settledAt"`
+	// The coordinator's note, the split's "n children: keys", or the verb that lapsed it.
+	Note *string `json:"note"`
+}
+
+// GetRequestedAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest.RequestedAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest) GetRequestedAt() string {
+	return v.RequestedAt
+}
+
+// GetRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest.Role, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest) GetRole() string {
+	return v.Role
+}
+
+// GetRoleUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest.RoleUuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest) GetRoleUuid() *string {
+	return v.RoleUuid
+}
+
+// GetSession returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest.Session, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest) GetSession() *string {
+	return v.Session
+}
+
+// GetDescription returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest.Description, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest) GetDescription() *string {
+	return v.Description
+}
+
+// GetProposedChildren returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest.ProposedChildren, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest) GetProposedChildren() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild {
+	return v.ProposedChildren
+}
+
+// GetState returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest.State, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest) GetState() AgentTaskSplitRequestState {
+	return v.State
+}
+
+// GetSettledBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest.SettledBy, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest) GetSettledBy() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor {
+	return v.SettledBy
+}
+
+// GetSettledAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest.SettledAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest) GetSettledAt() *string {
+	return v.SettledAt
+}
+
+// GetNote returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest.Note, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequest) GetNote() *string {
+	return v.Note
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild includes the requested fields of the GraphQL type AgentTaskSplitChild.
+// The GraphQL type's documentation follows.
+//
+// A proposed child of a split request (task SPLIT-9): the output mirror of AgentTaskSplitChildInput.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild struct {
+	Title                   string                                                                                                                                         `json:"title"`
+	Description             *string                                                                                                                                        `json:"description"`
+	ExternalRef             *string                                                                                                                                        `json:"externalRef"`
+	SourceUrl               *string                                                                                                                                        `json:"sourceUrl"`
+	DependsOnSiblingIndexes []int                                                                                                                                          `json:"dependsOnSiblingIndexes"`
+	ProducesComponent       *string                                                                                                                                        `json:"producesComponent"`
+	WorkLevel               *int                                                                                                                                           `json:"workLevel"`
+	Group                   *string                                                                                                                                        `json:"group"`
+	Tags                    []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChildTagsTagRecord `json:"tags"`
+	// The proposer marked this child to build from the parent's reviewed design (task TPF-161); the coordinator decides.
+	DesignFromParent *bool `json:"designFromParent"`
+}
+
+// GetTitle returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild.Title, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild) GetTitle() string {
+	return v.Title
+}
+
+// GetDescription returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild.Description, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild) GetDescription() *string {
+	return v.Description
+}
+
+// GetExternalRef returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild.ExternalRef, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild) GetExternalRef() *string {
+	return v.ExternalRef
+}
+
+// GetSourceUrl returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild.SourceUrl, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild) GetSourceUrl() *string {
+	return v.SourceUrl
+}
+
+// GetDependsOnSiblingIndexes returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild.DependsOnSiblingIndexes, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild) GetDependsOnSiblingIndexes() []int {
+	return v.DependsOnSiblingIndexes
+}
+
+// GetProducesComponent returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild.ProducesComponent, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild) GetProducesComponent() *string {
+	return v.ProducesComponent
+}
+
+// GetWorkLevel returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild.WorkLevel, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild) GetWorkLevel() *int {
+	return v.WorkLevel
+}
+
+// GetGroup returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild.Group, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild) GetGroup() *string {
+	return v.Group
+}
+
+// GetTags returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild.Tags, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild) GetTags() []*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChildTagsTagRecord {
+	return v.Tags
+}
+
+// GetDesignFromParent returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild.DesignFromParent, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChild) GetDesignFromParent() *bool {
+	return v.DesignFromParent
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChildTagsTagRecord includes the requested fields of the GraphQL type TagRecord.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChildTagsTagRecord struct {
+	Key   *string `json:"key"`
+	Value *string `json:"value"`
+}
+
+// GetKey returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChildTagsTagRecord.Key, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChildTagsTagRecord) GetKey() *string {
+	return v.Key
+}
+
+// GetValue returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChildTagsTagRecord.Value, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestProposedChildrenAgentTaskSplitChildTagsTagRecord) GetValue() *string {
+	return v.Value
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskSplitRequestSettledByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange includes the requested fields of the GraphQL type AgentTaskStatusChange.
+// The GraphQL type's documentation follows.
+//
+// One status transition, written atomically with the transition. Intervals between rows are the
+// cycle-time metrics (notably AWAITING_COORDINATOR -> QUEUED = coordinator routing latency).
+//
+// actor is who caused it: the worker or coordinator session, the human who approved at a gate, or
+// the system on a sweep. It was a bare session uuid, so every human-caused transition recorded
+// null -- "who moved this task" had no answer for exactly the moves a person made.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange struct {
+	From    *AgentTaskStatus                                                                                                                  `json:"from"`
+	To      *AgentTaskStatus                                                                                                                  `json:"to"`
+	At      *string                                                                                                                           `json:"at"`
+	Trigger *AgentStatusTrigger                                                                                                               `json:"trigger"`
+	Actor   *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor `json:"actor"`
+	// What the actor said: a completion's or cancellation's note, or routing's reason and the role it sent the task to (RD2-23). Null on changes recorded before notes were kept.
+	Note *string `json:"note"`
+}
+
+// GetFrom returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange.From, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange) GetFrom() *AgentTaskStatus {
+	return v.From
+}
+
+// GetTo returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange.To, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange) GetTo() *AgentTaskStatus {
+	return v.To
+}
+
+// GetAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange.At, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange) GetAt() *string {
+	return v.At
+}
+
+// GetTrigger returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange.Trigger, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange) GetTrigger() *AgentStatusTrigger {
+	return v.Trigger
+}
+
+// GetActor returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange.Actor, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange) GetActor() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor {
+	return v.Actor
+}
+
+// GetNote returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange.Note, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChange) GetNote() *string {
+	return v.Note
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskStatusHistoryAgentTaskStatusChangeActorAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskTagsTagRecord includes the requested fields of the GraphQL type TagRecord.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskTagsTagRecord struct {
+	Key       *string         `json:"key"`
+	Value     *string         `json:"value"`
+	Removable *RemvovableType `json:"removable"`
+}
+
+// GetKey returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskTagsTagRecord.Key, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskTagsTagRecord) GetKey() *string {
+	return v.Key
+}
+
+// GetValue returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskTagsTagRecord.Value, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskTagsTagRecord) GetValue() *string {
+	return v.Value
+}
+
+// GetRemovable returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskTagsTagRecord.Removable, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskTagsTagRecord) GetRemovable() *RemvovableType {
+	return v.Removable
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment includes the requested fields of the GraphQL type AgentTaskUnassignment.
+// The GraphQL type's documentation follows.
+//
+// An assignment a person ended by unassigning the task (task RD3-4); the unassigned session's later sign-off, publish or question is refused.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment struct {
+	Role         *string                                                                                                                                  `json:"role"`
+	Session      *string                                                                                                                                  `json:"session"`
+	Agent        *string                                                                                                                                  `json:"agent"`
+	AssignedAt   *string                                                                                                                                  `json:"assignedAt"`
+	UnassignedAt *string                                                                                                                                  `json:"unassignedAt"`
+	UnassignedBy *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor `json:"unassignedBy"`
+	Reason       *string                                                                                                                                  `json:"reason"`
+	// What the hop had spent when it was unassigned.
+	Usage *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage `json:"usage"`
+}
+
+// GetRole returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment.Role, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment) GetRole() *string {
+	return v.Role
+}
+
+// GetSession returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment.Session, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment) GetSession() *string {
+	return v.Session
+}
+
+// GetAgent returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment.Agent, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment) GetAgent() *string {
+	return v.Agent
+}
+
+// GetAssignedAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment.AssignedAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment) GetAssignedAt() *string {
+	return v.AssignedAt
+}
+
+// GetUnassignedAt returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment.UnassignedAt, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment) GetUnassignedAt() *string {
+	return v.UnassignedAt
+}
+
+// GetUnassignedBy returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment.UnassignedBy, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment) GetUnassignedBy() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor {
+	return v.UnassignedBy
+}
+
+// GetReason returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment.Reason, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment) GetReason() *string {
+	return v.Reason
+}
+
+// GetUsage returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment.Usage, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignment) GetUsage() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage {
+	return v.Usage
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUnassignedByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage includes the requested fields of the GraphQL type HopUsage.
+// The GraphQL type's documentation follows.
+//
+// One hop's consumption, taken when the hop ended. Rows its session reports
+// later are folded in (refreshedAt); rows are never re-priced, so the figure
+// only ever grows by rows.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage struct {
+	HopUsageFields `json:"-"`
+}
+
+// GetDerivedCostMicros returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage.DerivedCostMicros, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage) GetDerivedCostMicros() *int64 {
+	return v.HopUsageFields.DerivedCostMicros
+}
+
+// GetCostComplete returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage.CostComplete, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage) GetCostComplete() *bool {
+	return v.HopUsageFields.CostComplete
+}
+
+// GetAllowanceMicros returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage.AllowanceMicros, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage) GetAllowanceMicros() *int64 {
+	return v.HopUsageFields.AllowanceMicros
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.HopUsageFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage struct {
+	DerivedCostMicros *int64 `json:"derivedCostMicros"`
+
+	CostComplete *bool `json:"costComplete"`
+
+	AllowanceMicros *int64 `json:"allowanceMicros"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskUnassignmentsAgentTaskUnassignmentUsageHopUsage
+
+	retval.DerivedCostMicros = v.HopUsageFields.DerivedCostMicros
+	retval.CostComplete = v.HopUsageFields.CostComplete
+	retval.AllowanceMicros = v.HopUsageFields.AllowanceMicros
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor) GetUuid() *string {
+	return v.ActorFields.Uuid
+}
+
+// GetName returns AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor) GetName() *string {
+	return v.ActorFields.Name
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor) __premarshalJSON() (*__premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor, error) {
+	var retval __premarshalAgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTaskWorkLevelSetByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
+
+// AgentTaskAllowSameAgentProgrammaticResponse is returned by AgentTaskAllowSameAgentProgrammatic on success.
+type AgentTaskAllowSameAgentProgrammaticResponse struct {
+	// Allow the agent of the last sign-off to take the task's role again (task TPF-390). Coordinator seat only.
+	AgentTaskAllowSameAgentProgrammatic *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask `json:"agentTaskAllowSameAgentProgrammatic"`
+}
+
+// GetAgentTaskAllowSameAgentProgrammatic returns AgentTaskAllowSameAgentProgrammaticResponse.AgentTaskAllowSameAgentProgrammatic, and is useful for accessing the field via an interface.
+func (v *AgentTaskAllowSameAgentProgrammaticResponse) GetAgentTaskAllowSameAgentProgrammatic() *AgentTaskAllowSameAgentProgrammaticAgentTaskAllowSameAgentProgrammaticAgentTask {
+	return v.AgentTaskAllowSameAgentProgrammatic
 }
 
 // AgentTaskAnswerAgentTaskAnswerAgentTask includes the requested fields of the GraphQL type AgentTask.
@@ -14935,6 +17543,16 @@ type AgentTaskAuthorizeResponse struct {
 // GetAgentTaskAuthorize returns AgentTaskAuthorizeResponse.AgentTaskAuthorize, and is useful for accessing the field via an interface.
 func (v *AgentTaskAuthorizeResponse) GetAgentTaskAuthorize() *AgentTaskAuthorizeAgentTaskAuthorizeAgentTask {
 	return v.AgentTaskAuthorize
+}
+
+type AgentTaskBarReason string
+
+const (
+	AgentTaskBarReasonSameAgentAsLastSignoff AgentTaskBarReason = "SAME_AGENT_AS_LAST_SIGNOFF"
+)
+
+var AllAgentTaskBarReason = []AgentTaskBarReason{
+	AgentTaskBarReasonSameAgentAsLastSignoff,
 }
 
 // AgentTaskBindExternalRefProgrammaticAgentTaskBindExternalRefProgrammaticAgentTask includes the requested fields of the GraphQL type AgentTask.
@@ -73651,6 +76269,84 @@ func (v *AgentTaskUserRegisterInput) GetGroup() *string { return v.Group }
 // GetTags returns AgentTaskUserRegisterInput.Tags, and is useful for accessing the field via an interface.
 func (v *AgentTaskUserRegisterInput) GetTags() []*TagRecordInput { return v.Tags }
 
+// AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice includes the requested fields of the GraphQL type AgentTaskBarredNotice.
+// The GraphQL type's documentation follows.
+//
+// A queued task the polling session's roles would be offered but for the same-agent rule (task TPF-390). No title, agent, session or worker text.
+type AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice struct {
+	Task            string             `json:"task"`
+	Key             *string            `json:"key"`
+	Board           string             `json:"board"`
+	Role            string             `json:"role"`
+	RoleUuid        *string            `json:"roleUuid"`
+	Reason          AgentTaskBarReason `json:"reason"`
+	LastSignOffRole *string            `json:"lastSignOffRole"`
+	LastSignOffAt   *string            `json:"lastSignOffAt"`
+	QueuedSince     *string            `json:"queuedSince"`
+	Message         string             `json:"message"`
+}
+
+// GetTask returns AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice.Task, and is useful for accessing the field via an interface.
+func (v *AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice) GetTask() string {
+	return v.Task
+}
+
+// GetKey returns AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice.Key, and is useful for accessing the field via an interface.
+func (v *AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice) GetKey() *string {
+	return v.Key
+}
+
+// GetBoard returns AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice.Board, and is useful for accessing the field via an interface.
+func (v *AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice) GetBoard() string {
+	return v.Board
+}
+
+// GetRole returns AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice.Role, and is useful for accessing the field via an interface.
+func (v *AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice) GetRole() string {
+	return v.Role
+}
+
+// GetRoleUuid returns AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice.RoleUuid, and is useful for accessing the field via an interface.
+func (v *AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice) GetRoleUuid() *string {
+	return v.RoleUuid
+}
+
+// GetReason returns AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice.Reason, and is useful for accessing the field via an interface.
+func (v *AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice) GetReason() AgentTaskBarReason {
+	return v.Reason
+}
+
+// GetLastSignOffRole returns AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice.LastSignOffRole, and is useful for accessing the field via an interface.
+func (v *AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice) GetLastSignOffRole() *string {
+	return v.LastSignOffRole
+}
+
+// GetLastSignOffAt returns AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice.LastSignOffAt, and is useful for accessing the field via an interface.
+func (v *AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice) GetLastSignOffAt() *string {
+	return v.LastSignOffAt
+}
+
+// GetQueuedSince returns AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice.QueuedSince, and is useful for accessing the field via an interface.
+func (v *AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice) GetQueuedSince() *string {
+	return v.QueuedSince
+}
+
+// GetMessage returns AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice.Message, and is useful for accessing the field via an interface.
+func (v *AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice) GetMessage() string {
+	return v.Message
+}
+
+// AgentTasksBarredProgrammaticResponse is returned by AgentTasksBarredProgrammatic on success.
+type AgentTasksBarredProgrammaticResponse struct {
+	// Queued tasks the calling session's roles would be offered but for the same-agent rule (task TPF-390). Read-only; at most 20, oldest queued first.
+	AgentTasksBarredProgrammatic []*AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice `json:"agentTasksBarredProgrammatic"`
+}
+
+// GetAgentTasksBarredProgrammatic returns AgentTasksBarredProgrammaticResponse.AgentTasksBarredProgrammatic, and is useful for accessing the field via an interface.
+func (v *AgentTasksBarredProgrammaticResponse) GetAgentTasksBarredProgrammatic() []*AgentTasksBarredProgrammaticAgentTasksBarredProgrammaticAgentTaskBarredNotice {
+	return v.AgentTasksBarredProgrammatic
+}
+
 // AgentTasksByUuidProgrammaticAgentTasksByUuidProgrammaticAgentTask includes the requested fields of the GraphQL type AgentTask.
 type AgentTasksByUuidProgrammaticAgentTasksByUuidProgrammaticAgentTask struct {
 	// <prefix>-<number>, e.g. RD-42: how people and agents name the task. Immutable; a prefix rename keeps it.
@@ -83159,6 +85855,7 @@ type ArtifactInput struct {
 	Version                 *string              `json:"version"`
 	File                    *string              `json:"file"`
 	FileSce                 *string              `json:"fileSce"`
+	FileCompression         *UploadCompression   `json:"fileCompression,omitempty"`
 	StripBom                *StripBomEnum        `json:"stripBom"`
 	DigestRecords           []*DigestRecordInput `json:"digestRecords,omitempty"`
 	Artifacts               []*ArtifactInput     `json:"artifacts,omitempty"`
@@ -83201,6 +85898,9 @@ func (v *ArtifactInput) GetFile() *string { return v.File }
 
 // GetFileSce returns ArtifactInput.FileSce, and is useful for accessing the field via an interface.
 func (v *ArtifactInput) GetFileSce() *string { return v.FileSce }
+
+// GetFileCompression returns ArtifactInput.FileCompression, and is useful for accessing the field via an interface.
+func (v *ArtifactInput) GetFileCompression() *UploadCompression { return v.FileCompression }
 
 // GetStripBom returns ArtifactInput.StripBom, and is useful for accessing the field via an interface.
 func (v *ArtifactInput) GetStripBom() *StripBomEnum { return v.StripBom }
@@ -84249,12 +86949,19 @@ const (
 	ComponentKindGeneric ComponentKind = "GENERIC"
 	// A board's document series. Boards set it; a component update cannot change a kind to or from it.
 	ComponentKindBoardDocument ComponentKind = "BOARD_DOCUMENT"
+	// A component that holds documents (a system model, a threat model). The artifacts of its releases
+	// are not scanned. A release of it that pins no other release answers dtrackFetchStatus
+	// NOT_APPLICABLE in Release.metrics and is left out of product rollups; one that pins releases
+	// carries their findings like any release. Chosen when the component or product is created; a
+	// component update cannot change a kind to or from it.
+	ComponentKindDocument ComponentKind = "DOCUMENT"
 )
 
 var AllComponentKind = []ComponentKind{
 	ComponentKindHelm,
 	ComponentKindGeneric,
 	ComponentKindBoardDocument,
+	ComponentKindDocument,
 }
 
 // Physical-ness axis of a component (Distribution module).
@@ -84478,6 +87185,9 @@ type CreateComponentInput struct {
 	// (a new serialNumber) uploaded to a release made after the change carries the new value in
 	// that release's export. An identical file is answered with the stored row, unchanged.
 	SupplierName *string `json:"supplierName"`
+	// The component's kind; GENERIC when omitted. DOCUMENT can be chosen only here. BOARD_DOCUMENT is
+	// refused: boards set it.
+	Kind *ComponentKind `json:"kind,omitempty"`
 }
 
 // GetOrg returns CreateComponentInput.Org, and is useful for accessing the field via an interface.
@@ -84551,6 +87261,9 @@ func (v *CreateComponentInput) GetLicenseUrl() *string { return v.LicenseUrl }
 
 // GetSupplierName returns CreateComponentInput.SupplierName, and is useful for accessing the field via an interface.
 func (v *CreateComponentInput) GetSupplierName() *string { return v.SupplierName }
+
+// GetKind returns CreateComponentInput.Kind, and is useful for accessing the field via an interface.
+func (v *CreateComponentInput) GetKind() *ComponentKind { return v.Kind }
 
 // CreateComponentProgrammaticCreateComponentProgrammaticComponent includes the requested fields of the GraphQL type Component.
 type CreateComponentProgrammaticCreateComponentProgrammaticComponent struct {
@@ -87749,23 +90462,39 @@ func (v *GetLatestReleaseProgrammaticResponse) GetGetLatestReleaseProgrammatic()
 }
 
 type GetNewVersionInput struct {
-	Component                                 *string                 `json:"component"`
-	Branch                                    string                  `json:"branch"`
-	Modifier                                  *string                 `json:"modifier"`
-	Action                                    *string                 `json:"action"`
-	Metadata                                  *string                 `json:"metadata"`
-	VersionSchema                             *string                 `json:"versionSchema"`
-	Lifecycle                                 *ReleaseLifecycleEnum   `json:"lifecycle"`
-	OnlyVersion                               *bool                   `json:"onlyVersion"`
-	SourceCodeEntry                           *SourceCodeEntryInput   `json:"sourceCodeEntry,omitempty"`
-	Commits                                   []*SourceCodeEntryInput `json:"commits,omitempty"`
-	VcsUri                                    *string                 `json:"vcsUri"`
-	RepoPath                                  *string                 `json:"repoPath"`
-	VcsDisplayName                            *string                 `json:"vcsDisplayName"`
-	CreateComponentIfMissing                  *bool                   `json:"createComponentIfMissing"`
-	CreateComponentName                       *string                 `json:"createComponentName"`
-	CreateComponentVersionSchema              *string                 `json:"createComponentVersionSchema"`
-	CreateComponentFeatureBranchVersionSchema *string                 `json:"createComponentFeatureBranchVersionSchema"`
+	// Component UUID, or for an organization-scoped or FREEFORM key the name of the
+	// component: matched ignoring case and surrounding spaces among the active
+	// components and products of the organization, and it must match exactly one.
+	// An unknown name is an error unless createComponentIfMissing is true, which
+	// then creates the component under that name. When vcsUri is also sent, a name
+	// must be the name of a component of that repository (a component with no
+	// repository and a product are refused).
+	Component       *string                 `json:"component"`
+	Branch          string                  `json:"branch"`
+	Modifier        *string                 `json:"modifier"`
+	Action          *string                 `json:"action"`
+	Metadata        *string                 `json:"metadata"`
+	VersionSchema   *string                 `json:"versionSchema"`
+	Lifecycle       *ReleaseLifecycleEnum   `json:"lifecycle"`
+	OnlyVersion     *bool                   `json:"onlyVersion"`
+	SourceCodeEntry *SourceCodeEntryInput   `json:"sourceCodeEntry,omitempty"`
+	Commits         []*SourceCodeEntryInput `json:"commits,omitempty"`
+	VcsUri          *string                 `json:"vcsUri"`
+	RepoPath        *string                 `json:"repoPath"`
+	VcsDisplayName  *string                 `json:"vcsDisplayName"`
+	// Create the component when it does not exist: looked up by component when
+	// that is a name, otherwise by vcsUri and repoPath. Needs vcsUri. Two calls
+	// that create the same name, or the same repository and path, at once get one
+	// component; a call that waits longer than 30 seconds for the other is told
+	// to retry. An ambiguous name never creates.
+	CreateComponentIfMissing *bool `json:"createComponentIfMissing"`
+	// Name of a component created through createComponentIfMissing when component
+	// is not a name (otherwise derived from vcsUri and repoPath). With a name in
+	// component leave it out: that name is used, and a different value is
+	// refused. Ignored when the component already exists.
+	CreateComponentName                       *string `json:"createComponentName"`
+	CreateComponentVersionSchema              *string `json:"createComponentVersionSchema"`
+	CreateComponentFeatureBranchVersionSchema *string `json:"createComponentFeatureBranchVersionSchema"`
 	// Optional perspective UUID. When supplied with createComponentIfMissing
 	// and the component does not yet exist, the new component is created and
 	// assigned to this perspective; authorization with a FREEFORM key requires
@@ -90527,10 +93256,14 @@ type PullRequestUpsertProgrammaticInput struct {
 	// Target VCS resolution. With a COMPONENT API key the component is
 	// implicit (the key identifies it) -- `component` / `vcsUri` are not
 	// needed. With an ORGANIZATION_RW or FREEFORM key, supply either
-	// `component` (UUID of the target component, whose VCS is used) or
-	// the (`vcsUri`, `repoPath`) pair plus optionally `vcsDisplayName`.
-	// When both are present, `component` wins and vcsUri/repoPath are
-	// ignored.
+	// `component` (UUID or unique name of the target component, whose VCS
+	// is used) or the (`vcsUri`, `repoPath`) pair plus optionally
+	// `vcsDisplayName`. A name is matched ignoring case and surrounding
+	// spaces among the active components and products of the organization;
+	// an unknown name is an error, nothing is created and the pull request
+	// is not registered by repository instead. When both are present,
+	// `component` wins and repoPath is ignored; vcsUri is ignored with a
+	// UUID, and with a name it must be that component's repository.
 	Component      *string `json:"component"`
 	VcsUri         *string `json:"vcsUri"`
 	RepoPath       *string `json:"repoPath"`
@@ -90621,8 +93354,15 @@ func (v *ReleaseApprovalProgrammaticInput) GetComponent() *string { return v.Com
 func (v *ReleaseApprovalProgrammaticInput) GetVersion() *string { return v.Version }
 
 type ReleaseInputProg struct {
-	Version              string                  `json:"version"`
-	Lifecycle            *ReleaseLifecycleEnum   `json:"lifecycle"`
+	Version   string                `json:"version"`
+	Lifecycle *ReleaseLifecycleEnum `json:"lifecycle"`
+	// Component UUID, or for an organization-scoped or FREEFORM key the name of the
+	// component: matched ignoring case and surrounding spaces among the active
+	// components and products of the organization, and it must match exactly one.
+	// An unknown name is an error unless createComponentIfMissing is true, which
+	// then creates the component under that name. When vcsUri is also sent, a name
+	// must be the name of a component of that repository (a component with no
+	// repository and a product are refused).
 	Component            *string                 `json:"component"`
 	Branch               *string                 `json:"branch"`
 	SourceCodeEntry      *SourceCodeEntryInput   `json:"sourceCodeEntry,omitempty"`
@@ -90647,11 +93387,20 @@ type ReleaseInputProg struct {
 	// Release lifecycle date: the CLE END_OF_LIFE projection (TeaTransformerService).
 	// NOT the device support window -- that is declared on the device model at
 	// ComponentData.medicalProfile.deviceSupportWindow and resolved by DeviceLifecycleResolver.
-	Eol                                       *string `json:"eol"`
-	VcsUri                                    *string `json:"vcsUri"`
-	RepoPath                                  *string `json:"repoPath"`
-	VcsDisplayName                            *string `json:"vcsDisplayName"`
-	CreateComponentIfMissing                  *bool   `json:"createComponentIfMissing"`
+	Eol            *string `json:"eol"`
+	VcsUri         *string `json:"vcsUri"`
+	RepoPath       *string `json:"repoPath"`
+	VcsDisplayName *string `json:"vcsDisplayName"`
+	// Create the component when it does not exist: looked up by component when
+	// that is a name, otherwise by vcsUri and repoPath. Needs vcsUri. Two calls
+	// that create the same name, or the same repository and path, at once get one
+	// component; a call that waits longer than 30 seconds for the other is told
+	// to retry. An ambiguous name never creates.
+	CreateComponentIfMissing *bool `json:"createComponentIfMissing"`
+	// Name of a component created through createComponentIfMissing when component
+	// is not a name (otherwise derived from vcsUri and repoPath). With a name in
+	// component leave it out: that name is used, and a different value is
+	// refused. Ignored when the component already exists.
 	CreateComponentName                       *string `json:"createComponentName"`
 	CreateComponentVersionSchema              *string `json:"createComponentVersionSchema"`
 	CreateComponentFeatureBranchVersionSchema *string `json:"createComponentFeatureBranchVersionSchema"`
@@ -90995,6 +93744,117 @@ func (v *RoleModelStrengthInput) GetModel() string { return v.Model }
 
 // GetStrength returns RoleModelStrengthInput.Strength, and is useful for accessing the field via an interface.
 func (v *RoleModelStrengthInput) GetStrength() float64 { return v.Strength }
+
+// The decision that the agent of the last sign-off may take the task's role again (task TPF-390).
+type SameAgentAllowanceFields struct {
+	Role     *string `json:"role"`
+	RoleUuid *string `json:"roleUuid"`
+	// The agent the rule barred.
+	Agent *string `json:"agent"`
+	// The sign-off the allowance is against.
+	AgainstSignedOffAt *string                                      `json:"againstSignedOffAt"`
+	GrantedBy          *SameAgentAllowanceFieldsGrantedByAgentActor `json:"grantedBy"`
+	GrantedAt          *string                                      `json:"grantedAt"`
+	Reason             *string                                      `json:"reason"`
+}
+
+// GetRole returns SameAgentAllowanceFields.Role, and is useful for accessing the field via an interface.
+func (v *SameAgentAllowanceFields) GetRole() *string { return v.Role }
+
+// GetRoleUuid returns SameAgentAllowanceFields.RoleUuid, and is useful for accessing the field via an interface.
+func (v *SameAgentAllowanceFields) GetRoleUuid() *string { return v.RoleUuid }
+
+// GetAgent returns SameAgentAllowanceFields.Agent, and is useful for accessing the field via an interface.
+func (v *SameAgentAllowanceFields) GetAgent() *string { return v.Agent }
+
+// GetAgainstSignedOffAt returns SameAgentAllowanceFields.AgainstSignedOffAt, and is useful for accessing the field via an interface.
+func (v *SameAgentAllowanceFields) GetAgainstSignedOffAt() *string { return v.AgainstSignedOffAt }
+
+// GetGrantedBy returns SameAgentAllowanceFields.GrantedBy, and is useful for accessing the field via an interface.
+func (v *SameAgentAllowanceFields) GetGrantedBy() *SameAgentAllowanceFieldsGrantedByAgentActor {
+	return v.GrantedBy
+}
+
+// GetGrantedAt returns SameAgentAllowanceFields.GrantedAt, and is useful for accessing the field via an interface.
+func (v *SameAgentAllowanceFields) GetGrantedAt() *string { return v.GrantedAt }
+
+// GetReason returns SameAgentAllowanceFields.Reason, and is useful for accessing the field via an interface.
+func (v *SameAgentAllowanceFields) GetReason() *string { return v.Reason }
+
+// SameAgentAllowanceFieldsGrantedByAgentActor includes the requested fields of the GraphQL type AgentActor.
+// The GraphQL type's documentation follows.
+//
+// Who did something on a board: the identity on a pause, an event, a hold or a human sign-off.
+//
+// These were all String, and every writer invented its own encoding -- a session uuid behind a
+// "coordinator-session:" prefix, a user's email, the bare literal "operator". Reading one meant
+// knowing the convention and splitting on a colon. kind says which identity space uuid belongs
+// to; name is what a human should read. Rows written before this are decoded on read, so an
+// older pause still resolves.
+type SameAgentAllowanceFieldsGrantedByAgentActor struct {
+	ActorFields `json:"-"`
+}
+
+// GetKind returns SameAgentAllowanceFieldsGrantedByAgentActor.Kind, and is useful for accessing the field via an interface.
+func (v *SameAgentAllowanceFieldsGrantedByAgentActor) GetKind() *AgentActorKind {
+	return v.ActorFields.Kind
+}
+
+// GetUuid returns SameAgentAllowanceFieldsGrantedByAgentActor.Uuid, and is useful for accessing the field via an interface.
+func (v *SameAgentAllowanceFieldsGrantedByAgentActor) GetUuid() *string { return v.ActorFields.Uuid }
+
+// GetName returns SameAgentAllowanceFieldsGrantedByAgentActor.Name, and is useful for accessing the field via an interface.
+func (v *SameAgentAllowanceFieldsGrantedByAgentActor) GetName() *string { return v.ActorFields.Name }
+
+func (v *SameAgentAllowanceFieldsGrantedByAgentActor) UnmarshalJSON(b []byte) error {
+
+	if string(b) == "null" {
+		return nil
+	}
+
+	var firstPass struct {
+		*SameAgentAllowanceFieldsGrantedByAgentActor
+		graphql.NoUnmarshalJSON
+	}
+	firstPass.SameAgentAllowanceFieldsGrantedByAgentActor = v
+
+	err := json.Unmarshal(b, &firstPass)
+	if err != nil {
+		return err
+	}
+
+	err = json.Unmarshal(
+		b, &v.ActorFields)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+type __premarshalSameAgentAllowanceFieldsGrantedByAgentActor struct {
+	Kind *AgentActorKind `json:"kind"`
+
+	Uuid *string `json:"uuid"`
+
+	Name *string `json:"name"`
+}
+
+func (v *SameAgentAllowanceFieldsGrantedByAgentActor) MarshalJSON() ([]byte, error) {
+	premarshaled, err := v.__premarshalJSON()
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(premarshaled)
+}
+
+func (v *SameAgentAllowanceFieldsGrantedByAgentActor) __premarshalJSON() (*__premarshalSameAgentAllowanceFieldsGrantedByAgentActor, error) {
+	var retval __premarshalSameAgentAllowanceFieldsGrantedByAgentActor
+
+	retval.Kind = v.ActorFields.Kind
+	retval.Uuid = v.ActorFields.Uuid
+	retval.Name = v.ActorFields.Name
+	return &retval, nil
+}
 
 type SbomProbingStatus string
 
@@ -92987,6 +95847,9 @@ const (
 	SpecificationTypeDecisionRecord   SpecificationType = "DECISION_RECORD"
 	// Threat model: the assets, trust boundaries and threats the system is designed against, and their mitigations.
 	SpecificationTypeThreatModel SpecificationType = "THREAT_MODEL"
+	// System model: the system a threat model is made for -- its components, actors, zones, trust
+	// boundaries, data flows and use cases.
+	SpecificationTypeSystemModel SpecificationType = "SYSTEM_MODEL"
 	// One review round of one task. Task-scoped: one component per board target holds every task's rounds.
 	SpecificationTypeBoardReviewItems SpecificationType = "BOARD_REVIEW_ITEMS"
 	// One test run of one task. Task-scoped, like BOARD_REVIEW_ITEMS.
@@ -93017,6 +95880,7 @@ var AllSpecificationType = []SpecificationType{
 	SpecificationTypeGlossary,
 	SpecificationTypeDecisionRecord,
 	SpecificationTypeThreatModel,
+	SpecificationTypeSystemModel,
 	SpecificationTypeBoardReviewItems,
 	SpecificationTypeBoardTestReport,
 	SpecificationTypeBoardQuestions,
@@ -93097,6 +95961,10 @@ func (v *SwitchInstanceProductFeatureSetSwitchInstanceProductFeatureSetInstance)
 }
 
 type SynchronizeBranchInput struct {
+	// Component UUID, or for an organization-scoped or FREEFORM key the unique name
+	// of an active component or product of the organization (never created here).
+	// When vcsUri is also sent, a name must be the name of a component of that
+	// repository.
 	Component    *string   `json:"component"`
 	LiveBranches []*string `json:"liveBranches"`
 	VcsUri       *string   `json:"vcsUri"`
@@ -93204,6 +96072,18 @@ var AllTeaArtifactChecksumType = []TeaArtifactChecksumType{
 	TeaArtifactChecksumTypeBlake2b384,
 	TeaArtifactChecksumTypeBlake2b512,
 	TeaArtifactChecksumTypeBlake3,
+}
+
+type UploadCompression string
+
+const (
+	UploadCompressionNone UploadCompression = "NONE"
+	UploadCompressionGzip UploadCompression = "GZIP"
+)
+
+var AllUploadCompression = []UploadCompression{
+	UploadCompressionNone,
+	UploadCompressionGzip,
 }
 
 // UpsertPullRequestProgrammaticResponse is returned by UpsertPullRequestProgrammatic on success.
@@ -93838,6 +96718,22 @@ type __AgentSessionInboxProgrammaticInput struct {
 func (v *__AgentSessionInboxProgrammaticInput) GetInboxRequest() *AgentSessionInboxInput {
 	return v.InboxRequest
 }
+
+// __AgentTaskAllowSameAgentProgrammaticInput is used internally by genqlient
+type __AgentTaskAllowSameAgentProgrammaticInput struct {
+	TaskUuid    string `json:"taskUuid"`
+	SessionUuid string `json:"sessionUuid"`
+	Reason      string `json:"reason"`
+}
+
+// GetTaskUuid returns __AgentTaskAllowSameAgentProgrammaticInput.TaskUuid, and is useful for accessing the field via an interface.
+func (v *__AgentTaskAllowSameAgentProgrammaticInput) GetTaskUuid() string { return v.TaskUuid }
+
+// GetSessionUuid returns __AgentTaskAllowSameAgentProgrammaticInput.SessionUuid, and is useful for accessing the field via an interface.
+func (v *__AgentTaskAllowSameAgentProgrammaticInput) GetSessionUuid() string { return v.SessionUuid }
+
+// GetReason returns __AgentTaskAllowSameAgentProgrammaticInput.Reason, and is useful for accessing the field via an interface.
+func (v *__AgentTaskAllowSameAgentProgrammaticInput) GetReason() string { return v.Reason }
 
 // __AgentTaskAnswerInput is used internally by genqlient
 type __AgentTaskAnswerInput struct {
@@ -94773,6 +97669,22 @@ func (v *__AgentTaskUnlinkPrProgrammaticInput) GetPrUrl() string { return v.PrUr
 // GetNote returns __AgentTaskUnlinkPrProgrammaticInput.Note, and is useful for accessing the field via an interface.
 func (v *__AgentTaskUnlinkPrProgrammaticInput) GetNote() *string { return v.Note }
 
+// __AgentTasksBarredProgrammaticInput is used internally by genqlient
+type __AgentTasksBarredProgrammaticInput struct {
+	SessionUuid string   `json:"sessionUuid"`
+	BoardUuid   *string  `json:"boardUuid"`
+	Roles       []string `json:"roles"`
+}
+
+// GetSessionUuid returns __AgentTasksBarredProgrammaticInput.SessionUuid, and is useful for accessing the field via an interface.
+func (v *__AgentTasksBarredProgrammaticInput) GetSessionUuid() string { return v.SessionUuid }
+
+// GetBoardUuid returns __AgentTasksBarredProgrammaticInput.BoardUuid, and is useful for accessing the field via an interface.
+func (v *__AgentTasksBarredProgrammaticInput) GetBoardUuid() *string { return v.BoardUuid }
+
+// GetRoles returns __AgentTasksBarredProgrammaticInput.Roles, and is useful for accessing the field via an interface.
+func (v *__AgentTasksBarredProgrammaticInput) GetRoles() []string { return v.Roles }
+
 // __AgentTasksByUuidProgrammaticInput is used internally by genqlient
 type __AgentTasksByUuidProgrammaticInput struct {
 	TaskUuids []string `json:"taskUuids"`
@@ -95650,6 +98562,8 @@ mutation AddArtifactProgrammatic ($artifactInput: AddArtifactInput) {
 `
 
 // from rearm-cli addArtifact.go
+// A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+// variables input that carries the key, even as null, so the field is left out of the request when nil.
 func AddArtifactProgrammatic(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -95701,6 +98615,8 @@ mutation AddOutboundDeliverablesProgrammatic ($addODeliverableInput: AddODeliver
 `
 
 // from rearm-cli root.go
+// A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+// variables input that carries the key, even as null, so the field is left out of the request when nil.
 func AddOutboundDeliverablesProgrammatic(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -95754,6 +98670,8 @@ mutation AddReleaseProgrammatic ($releaseInputProg: ReleaseInputProg!) {
 // from rearm-cli addRelease.go
 // A server without FDAW-74 does not declare displayedVersion and refuses a variables input that
 // carries the key, even as null, so the field is left out of the request when nil.
+// A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+// variables input that carries the key, even as null, so the field is left out of the request when nil.
 func AddReleaseProgrammatic(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -95807,6 +98725,8 @@ mutation AddReleasesProgrammatic ($releaseInputsProg: [ReleaseInputProg!]!) {
 // from rearm-cli addReleases.go
 // A server without FDAW-74 does not declare displayedVersion and refuses a variables input that
 // carries the key, even as null, so the field is left out of the request when nil.
+// A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+// variables input that carries the key, even as null, so the field is left out of the request when nil.
 func AddReleasesProgrammatic(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -97657,6 +100577,300 @@ func AgentSessionInboxProgrammatic(
 	}
 
 	data_ = &AgentSessionInboxProgrammaticResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by AgentTaskAllowSameAgentProgrammatic.
+const AgentTaskAllowSameAgentProgrammatic_Operation = `
+mutation AgentTaskAllowSameAgentProgrammatic ($taskUuid: ID!, $sessionUuid: ID!, $reason: String!) {
+	agentTaskAllowSameAgentProgrammatic(taskUuid: $taskUuid, sessionUuid: $sessionUuid, reason: $reason) {
+		key
+		number
+		uuid
+		org
+		board
+		externalRef
+		title
+		description
+		sourceUrl
+		status
+		role
+		orderIndex
+		workLevel
+		effectiveWorkLevel
+		workLevelSetBy {
+			... ActorFields
+		}
+		workLevelSetAt
+		group {
+			uuid
+			key
+			name
+		}
+		tags {
+			key
+			value
+			removable
+		}
+		waitingOnGroups
+		dependsOn
+		requireHumanReview
+		hold {
+			level
+			kind
+			gateRole
+			reason
+			heldBy {
+				... ActorFields
+			}
+			heldAt
+			stop
+		}
+		assignment {
+			session
+			agent
+			role
+			assignedAt
+			promptVersion
+		}
+		signOffs {
+			role
+			agent
+			session
+			assignedAt
+			signedOffAt
+			outcome
+			note
+			promptVersion
+			reviewedBy {
+				... ActorFields
+			}
+			usage {
+				... HopUsageFields
+			}
+			overAllowanceMicros
+		}
+		returns {
+			role
+			agent
+			session
+			reason
+			description
+			returnedAt
+			usage {
+				... HopUsageFields
+			}
+			overAllowanceMicros
+		}
+		designCheckpoint {
+			reachedAt
+			afterRole
+			beforeRole
+			design
+			state
+			settledBy {
+				... ActorFields
+			}
+			settledAt
+			note
+		}
+		designCheckpointWaiver {
+			bySession
+			byAgent
+			role
+			roleUuid
+			at
+			designRound
+			note
+			standing
+		}
+		carriedDesign {
+			parentTask
+			parentKey
+			rounds {
+				specification
+				release
+				round
+				path
+			}
+			roles {
+				role
+				roleUuid
+				signedOffAt
+				session
+				reviewedBy {
+					... ActorFields
+				}
+				decidedOver
+				live
+			}
+			at
+			by {
+				... ActorFields
+			}
+			standing
+		}
+		splitRequest {
+			requestedAt
+			role
+			roleUuid
+			session
+			description
+			proposedChildren {
+				title
+				description
+				externalRef
+				sourceUrl
+				dependsOnSiblingIndexes
+				producesComponent
+				workLevel
+				group
+				tags {
+					key
+					value
+				}
+				designFromParent
+			}
+			state
+			settledBy {
+				... ActorFields
+			}
+			settledAt
+			note
+		}
+		unassignments {
+			role
+			session
+			agent
+			assignedAt
+			unassignedAt
+			unassignedBy {
+				... ActorFields
+			}
+			reason
+			usage {
+				... HopUsageFields
+			}
+		}
+		parentTask
+		childTasks
+		sessions
+		prUrls
+		registeredBySession
+		createdDate
+		completedAt
+		pullRequests {
+			url
+			state
+			targetBranch
+			mergedDate
+			baseMovedBy
+			registered
+			head
+			unit
+		}
+		statusHistory {
+			from
+			to
+			at
+			trigger
+			actor {
+				... ActorFields
+			}
+			note
+		}
+		sameAgentAllowance {
+			... SameAgentAllowanceFields
+		}
+		reopenedAt
+		reopenCount
+		reopens {
+			role
+			roleUuid
+			at
+			by {
+				... ActorFields
+			}
+			reason
+		}
+		orderSetBy {
+			... ActorFields
+		}
+		orderSetAt
+		requiredRolesSkipped
+		rolesSkippedByCondition {
+			role
+			roleUuid
+			reason
+			at
+			by {
+				... ActorFields
+			}
+			waives
+			live
+		}
+		questionStack {
+			askingRole
+			askingSession
+			askingAgent
+			questionsRelease
+			answeringRole
+			askedAt
+		}
+	}
+}
+fragment ActorFields on AgentActor {
+	kind
+	uuid
+	name
+}
+fragment HopUsageFields on HopUsage {
+	derivedCostMicros
+	costComplete
+	allowanceMicros
+}
+fragment SameAgentAllowanceFields on AgentTaskSameAgentAllowance {
+	role
+	roleUuid
+	agent
+	againstSignedOffAt
+	grantedBy {
+		... ActorFields
+	}
+	grantedAt
+	reason
+}
+`
+
+// The coordinator seat allows the agent of the task's last sign-off to take the task's role again, past
+// the same-agent rule (task TPF-390). Only on a QUEUED task; the reason is required. Reads the task back
+// as the reopen does, with the allowance while it stands and the status row it wrote (ALLOW_SAME_AGENT).
+func AgentTaskAllowSameAgentProgrammatic(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	taskUuid string,
+	sessionUuid string,
+	reason string,
+) (data_ *AgentTaskAllowSameAgentProgrammaticResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "AgentTaskAllowSameAgentProgrammatic",
+		Query:  AgentTaskAllowSameAgentProgrammatic_Operation,
+		Variables: &__AgentTaskAllowSameAgentProgrammaticInput{
+			TaskUuid:    taskUuid,
+			SessionUuid: sessionUuid,
+			Reason:      reason,
+		},
+	}
+
+	data_ = &AgentTaskAllowSameAgentProgrammaticResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
@@ -107529,6 +110743,56 @@ func AgentTaskUnlinkPrProgrammatic(
 	return data_, err_
 }
 
+// The query executed by AgentTasksBarredProgrammatic.
+const AgentTasksBarredProgrammatic_Operation = `
+query AgentTasksBarredProgrammatic ($sessionUuid: ID!, $boardUuid: ID, $roles: [String!]) {
+	agentTasksBarredProgrammatic(sessionUuid: $sessionUuid, boardUuid: $boardUuid, roles: $roles) {
+		task
+		key
+		board
+		role
+		roleUuid
+		reason
+		lastSignOffRole
+		lastSignOffAt
+		queuedSince
+		message
+	}
+}
+`
+
+// Queued tasks the session's roles would be offered but for the same-agent rule (task TPF-390): read-only,
+// at most 20, oldest queued first. The CLI asks it only after a poll that brought no offer. No title, agent
+// or session is served; message is the server's sentence.
+func AgentTasksBarredProgrammatic(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	sessionUuid string,
+	boardUuid *string,
+	roles []string,
+) (data_ *AgentTasksBarredProgrammaticResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "AgentTasksBarredProgrammatic",
+		Query:  AgentTasksBarredProgrammatic_Operation,
+		Variables: &__AgentTasksBarredProgrammaticInput{
+			SessionUuid: sessionUuid,
+			BoardUuid:   boardUuid,
+			Roles:       roles,
+		},
+	}
+
+	data_ = &AgentTasksBarredProgrammaticResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The query executed by AgentTasksByUuidProgrammatic.
 const AgentTasksByUuidProgrammatic_Operation = `
 query AgentTasksByUuidProgrammatic ($taskUuids: [ID!]!) {
@@ -109294,6 +112558,8 @@ mutation CreateComponentInPerspectiveProgrammatic ($CreateComponentInput: Create
 `
 
 // from rearm-cli root.go
+// A server without the component kind input does not declare CreateComponentInput.kind and refuses a
+// variables input that carries the key, even as null, so the field is left out of the request when nil.
 func CreateComponentInPerspectiveProgrammatic(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -109343,6 +112609,8 @@ mutation CreateComponentProgrammatic ($CreateComponentInput: CreateComponentInpu
 `
 
 // from rearm-cli root.go
+// A server without the component kind input does not declare CreateComponentInput.kind and refuses a
+// variables input that carries the key, even as null, so the field is left out of the request when nil.
 func CreateComponentProgrammatic(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -110260,6 +113528,8 @@ mutation GetNewVersionProgrammatic ($GetNewVersionInput: GetNewVersionInput!) {
 `
 
 // from rearm-cli root.go
+// A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+// variables input that carries the key, even as null, so the field is left out of the request when nil.
 func GetNewVersionProgrammatic(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -110298,6 +113568,8 @@ mutation GetNewVersionProgrammaticWithLifecycle ($GetNewVersionInput: GetNewVers
 `
 
 // from rearm-cli root.go
+// A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+// variables input that carries the key, even as null, so the field is left out of the request when nil.
 func GetNewVersionProgrammaticWithLifecycle(
 	ctx_ context.Context,
 	client_ graphql.Client,
@@ -111077,6 +114349,8 @@ mutation SessionAddArtifact ($addArtifact: SessionAddArtifactInput!) {
 `
 
 // from rearm-cli agent.go
+// A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+// variables input that carries the key, even as null, so the field is left out of the request when nil.
 func SessionAddArtifact(
 	ctx_ context.Context,
 	client_ graphql.Client,

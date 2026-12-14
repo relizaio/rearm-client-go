@@ -218,6 +218,14 @@ query AgentTaskNextProgrammatic ($sessionUuid: ID!, $boardUuid: ID, $roles: [Str
 	role rolePrompt promptVersion hopBudgetMicros
 } }
 
+# Queued tasks the session's roles would be offered but for the same-agent rule (task TPF-390): read-only,
+# at most 20, oldest queued first. The CLI asks it only after a poll that brought no offer. No title, agent
+# or session is served; message is the server's sentence.
+query AgentTasksBarredProgrammatic ($sessionUuid: ID!, $boardUuid: ID, $roles: [String!]) {
+	agentTasksBarredProgrammatic(sessionUuid: $sessionUuid, boardUuid: $boardUuid, roles: $roles) {
+	task key board role roleUuid reason lastSignOffRole lastSignOffAt queuedSince message
+} }
+
 # TPF-97 / TPF-110: the offer with the prompt by version. The CLI sends the versions its caller holds.
 query AgentTaskNextByPromptVersion ($sessionUuid: ID!, $boardUuid: ID, $roles: [String!], $heldVersions: [String!]) {
 	agentTaskNextProgrammatic(sessionUuid: $sessionUuid, boardUuid: $boardUuid, roles: $roles) {
@@ -683,6 +691,35 @@ mutation AgentTaskReopenProgrammatic ($taskUuid: ID!, $sessionUuid: ID!, $role: 
 	parentTask childTasks sessions prUrls registeredBySession createdDate completedAt
 	pullRequests { url state targetBranch mergedDate baseMovedBy registered head unit }
 	statusHistory { from to at trigger actor { ...ActorFields } note }
+	reopenedAt reopenCount reopens { role roleUuid at by { ...ActorFields } reason }
+	orderSetBy { ...ActorFields } orderSetAt requiredRolesSkipped
+	rolesSkippedByCondition { role roleUuid reason at by { ...ActorFields } waives live }
+	questionStack { askingRole askingSession askingAgent questionsRelease answeringRole askedAt }
+} }
+
+# The decision that the agent of the last sign-off may take the task's role again (task TPF-390).
+fragment SameAgentAllowanceFields on AgentTaskSameAgentAllowance { role roleUuid agent againstSignedOffAt grantedBy { ...ActorFields } grantedAt reason }
+
+# The coordinator seat allows the agent of the task's last sign-off to take the task's role again, past
+# the same-agent rule (task TPF-390). Only on a QUEUED task; the reason is required. Reads the task back
+# as the reopen does, with the allowance while it stands and the status row it wrote (ALLOW_SAME_AGENT).
+mutation AgentTaskAllowSameAgentProgrammatic ($taskUuid: ID!, $sessionUuid: ID!, $reason: String!) {
+	agentTaskAllowSameAgentProgrammatic(taskUuid: $taskUuid, sessionUuid: $sessionUuid, reason: $reason) {
+	key number uuid org board externalRef title description sourceUrl status role orderIndex workLevel effectiveWorkLevel workLevelSetBy { ...ActorFields } workLevelSetAt group { uuid key name } tags { key value removable } waitingOnGroups
+	dependsOn requireHumanReview
+	hold { level kind gateRole reason heldBy { ...ActorFields } heldAt stop }
+	assignment { session agent role assignedAt promptVersion }
+	signOffs { role agent session assignedAt signedOffAt outcome note promptVersion reviewedBy { ...ActorFields } usage { ...HopUsageFields } overAllowanceMicros }
+	returns { role agent session reason description returnedAt usage { ...HopUsageFields } overAllowanceMicros }
+	designCheckpoint { reachedAt afterRole beforeRole design state settledBy { ...ActorFields } settledAt note }
+	designCheckpointWaiver { bySession byAgent role roleUuid at designRound note standing }
+	carriedDesign { parentTask parentKey rounds { specification release round path } roles { role roleUuid signedOffAt session reviewedBy { ...ActorFields } decidedOver live } at by { ...ActorFields } standing }
+	splitRequest { requestedAt role roleUuid session description proposedChildren { title description externalRef sourceUrl dependsOnSiblingIndexes producesComponent workLevel group tags { key value } designFromParent } state settledBy { ...ActorFields } settledAt note }
+	unassignments { role session agent assignedAt unassignedAt unassignedBy { ...ActorFields } reason usage { ...HopUsageFields } }
+	parentTask childTasks sessions prUrls registeredBySession createdDate completedAt
+	pullRequests { url state targetBranch mergedDate baseMovedBy registered head unit }
+	statusHistory { from to at trigger actor { ...ActorFields } note }
+	sameAgentAllowance { ...SameAgentAllowanceFields }
 	reopenedAt reopenCount reopens { role roleUuid at by { ...ActorFields } reason }
 	orderSetBy { ...ActorFields } orderSetAt requiredRolesSkipped
 	rolesSkippedByCondition { role roleUuid reason at by { ...ActorFields } waives live }

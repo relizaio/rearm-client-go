@@ -102,12 +102,13 @@ reach). Refresh it whole from a server running the version you target, then rege
 do not hand-edit it. A copy spliced by hand drifts: fields the server added go missing, and
 typed callers cannot reach them. Operations live in `operations/*.graphql`.
 
-As checked in, the copy is a whole bundle plus the type `DeliverableDownloadSecrets` and the return
-type of `deliverableDownloadSecrets`, taken from a newer one. The next refresh is whole again. It
-brings input fields that servers added since (`ArtifactInput.fileCompression` is one): a typed caller
-sends such a field as null and a server without it refuses the request, so give each `omitempty` in
-every operation that reaches its input type, as `ReleaseInputProg.displayedVersion` has it, and
-change the tests that pin the copy.
+As checked in, the copy is a whole bundle. A refresh can bring input fields that older servers
+do not declare (`ArtifactInput.fileCompression`, `CreateComponentInput.kind` and
+`ReleaseInputProg.displayedVersion` so far): a typed caller would send such a field as null and a
+server without it refuses the request, so give each `omitempty` with a `for` directive in every
+operation that reaches its input type, and change the tests that pin the copy. Put an operation's
+first variable on its own line when it carries such a directive: genqlient reads a directive on the
+line before a variable as one for that variable, and refuses `for` there.
 
 Without a running server, the same bundle can be dumped offline from a rearm-saas checkout (the
 `buildBundle` that `/api/programmatic/schema` serves), then regenerated as above:
