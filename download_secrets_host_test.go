@@ -124,14 +124,14 @@ func TestTheTypedDownloadSecretsReadTheHost(t *testing.T) {
 	downloadSecretsWantNames(t, names, "DeliverableDownloadSecretsWithoutHost")
 }
 
-// T-4089: no input struct moved with the copy, and the copy holds nothing of compressed uploads.
-// The README paragraph that starts "As checked in, the copy is a whole bundle plus the type
-// DeliverableDownloadSecrets" says why: the next refresh is whole again, gives the new input fields
-// omitempty, and changes this test.
-func TestTheSchemaCopyMovedNoInputType(t *testing.T) {
+// T-4089, changed by the whole refresh of task TPF-392 as the README asked: the copy is whole again, and the two
+// input fields it brought (ArtifactInput.fileCompression, CreateComponentInput.kind) are left out of a request when
+// nil, so a server without them does not refuse a typed call that never set them.
+func TestTheWholeRefreshSendsNoNewInputFieldAsNull(t *testing.T) {
 	want := []string{"type", "displayIdentifier", "downloadLinks,omitempty", "inventoryTypes", "bomFormat", "storedIn",
-		"tags,omitempty", "status", "version", "file", "fileSce", "stripBom", "digestRecords,omitempty",
-		"artifacts,omitempty", "importScope", "importMode", "vexScope", "vexImportMode", "userIssuerClassOverride"}
+		"tags,omitempty", "status", "version", "file", "fileSce", "fileCompression,omitempty", "stripBom",
+		"digestRecords,omitempty", "artifacts,omitempty", "importScope", "importMode", "vexScope", "vexImportMode",
+		"userIssuerClassOverride"}
 	art := reflect.TypeOf(ArtifactInput{})
 	var got []string
 	for i := 0; i < art.NumField(); i++ {
@@ -142,12 +142,35 @@ func TestTheSchemaCopyMovedNoInputType(t *testing.T) {
 	}
 
 	cc := reflect.TypeOf(CreateComponentInput{})
-	if cc.NumField() != 24 {
-		t.Fatalf("CreateComponentInput has %d fields, want 24", cc.NumField())
+	if cc.NumField() != 25 {
+		t.Fatalf("CreateComponentInput has %d fields, want 25", cc.NumField())
 	}
+	kinds := 0
 	for i := 0; i < cc.NumField(); i++ {
 		if name, _, _ := strings.Cut(cc.Field(i).Tag.Get("json"), ","); name == "kind" {
-			t.Fatalf("CreateComponentInput has a field tagged kind: %s", cc.Field(i).Name)
+			kinds++
+			if tag := cc.Field(i).Tag.Get("json"); tag != "kind,omitempty" {
+				t.Fatalf("CreateComponentInput.kind is tagged %q, want kind,omitempty", tag)
+			}
+		}
+	}
+	if kinds != 1 {
+		t.Fatalf("CreateComponentInput has %d fields tagged kind, want 1", kinds)
+	}
+
+	displayIdentifier := "bom.json"
+	for name, v := range map[string]any{
+		"ArtifactInput":        ArtifactInput{DisplayIdentifier: &displayIdentifier},
+		"CreateComponentInput": CreateComponentInput{Name: "c"},
+	} {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, field := range []string{`"fileCompression"`, `"kind"`} {
+			if strings.Contains(string(b), field) {
+				t.Errorf("%s with the field unset sends %s: %s", name, field, b)
+			}
 		}
 	}
 
@@ -155,9 +178,9 @@ func TestTheSchemaCopyMovedNoInputType(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, text := range []string{"fileCompression", "UploadCompression"} {
-		if strings.Contains(string(sdl), text) {
-			t.Fatalf("the schema copy holds %s", text)
+	for _, text := range []string{"fileCompression: UploadCompression", "enum UploadCompression"} {
+		if !strings.Contains(string(sdl), text) {
+			t.Fatalf("the whole copy lacks %s", text)
 		}
 	}
 }
