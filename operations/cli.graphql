@@ -707,3 +707,30 @@ query ReleaseSbomScoreProgrammatic($release: ID, $componentId: ID, $version: Str
 		includeInternalMetadata: $includeInternalMetadata, excludeFileComponents: $excludeFileComponents,
 		profiles: $profiles)
 }
+
+# from rearm-cli exportReleaseBom.go (--includedevclassified): the export operation above plus the
+# DEV-classified switch. A separate document so a default run keeps working against a server
+# whose schema lacks the argument (FDAW-280).
+mutation ReleaseSbomExportProgrammaticWithDev($release: ID, $componentId: ID, $version: String, $tldOnly: Boolean,
+	$ignoreDev: Boolean, $structure: BomStructureType, $belongsTo: ArtifactBelongsToEnum, $mediaType: BomMediaType,
+	$excludeCoverageTypes: [ArtifactCoverageType], $includeSupportMetadata: Boolean,
+	$includeInternalMetadata: Boolean, $excludeFileComponents: Boolean, $includeDevClassifiedComponents: Boolean) {
+	releaseSbomExportProgrammatic(release: $release, componentId: $componentId, version: $version,
+		tldOnly: $tldOnly, ignoreDev: $ignoreDev, structure: $structure, belongsTo: $belongsTo,
+		mediaType: $mediaType, excludeCoverageTypes: $excludeCoverageTypes,
+		includeSupportMetadata: $includeSupportMetadata, includeInternalMetadata: $includeInternalMetadata,
+		excludeFileComponents: $excludeFileComponents, includeDevClassifiedComponents: $includeDevClassifiedComponents)
+}
+
+# from rearm-cli exportReleaseBom.go (--includedevclassified): the score operation plus the switch.
+query ReleaseSbomScoreProgrammaticWithDev($release: ID, $componentId: ID, $version: String, $tldOnly: Boolean,
+	$ignoreDev: Boolean, $structure: BomStructureType, $belongsTo: ArtifactBelongsToEnum,
+	$excludeCoverageTypes: [ArtifactCoverageType], $includeSupportMetadata: Boolean,
+	$includeInternalMetadata: Boolean, $excludeFileComponents: Boolean, $includeDevClassifiedComponents: Boolean,
+	$profiles: [String!]!) {
+	releaseSbomScoreProgrammatic(release: $release, componentId: $componentId, version: $version,
+		tldOnly: $tldOnly, ignoreDev: $ignoreDev, structure: $structure, belongsTo: $belongsTo,
+		excludeCoverageTypes: $excludeCoverageTypes, includeSupportMetadata: $includeSupportMetadata,
+		includeInternalMetadata: $includeInternalMetadata, excludeFileComponents: $excludeFileComponents,
+		includeDevClassifiedComponents: $includeDevClassifiedComponents, profiles: $profiles)
+}

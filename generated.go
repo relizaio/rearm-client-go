@@ -83159,6 +83159,7 @@ type ArtifactInput struct {
 	Version                 *string              `json:"version"`
 	File                    *string              `json:"file"`
 	FileSce                 *string              `json:"fileSce"`
+	FileCompression         *UploadCompression   `json:"fileCompression"`
 	StripBom                *StripBomEnum        `json:"stripBom"`
 	DigestRecords           []*DigestRecordInput `json:"digestRecords,omitempty"`
 	Artifacts               []*ArtifactInput     `json:"artifacts,omitempty"`
@@ -83202,6 +83203,9 @@ func (v *ArtifactInput) GetFile() *string { return v.File }
 // GetFileSce returns ArtifactInput.FileSce, and is useful for accessing the field via an interface.
 func (v *ArtifactInput) GetFileSce() *string { return v.FileSce }
 
+// GetFileCompression returns ArtifactInput.FileCompression, and is useful for accessing the field via an interface.
+func (v *ArtifactInput) GetFileCompression() *UploadCompression { return v.FileCompression }
+
 // GetStripBom returns ArtifactInput.StripBom, and is useful for accessing the field via an interface.
 func (v *ArtifactInput) GetStripBom() *StripBomEnum { return v.StripBom }
 
@@ -83234,6 +83238,7 @@ const (
 	ArtifactTypeVdr                 ArtifactType = "VDR"
 	ArtifactTypeBov                 ArtifactType = "BOV"
 	ArtifactTypeVex                 ArtifactType = "VEX"
+	ArtifactTypeSafetyContext       ArtifactType = "SAFETY_CONTEXT"
 	ArtifactTypeUserDocument        ArtifactType = "USER_DOCUMENT"
 	ArtifactTypeDevelopmentDocument ArtifactType = "DEVELOPMENT_DOCUMENT"
 	ArtifactTypeProjectDocument     ArtifactType = "PROJECT_DOCUMENT"
@@ -83259,6 +83264,8 @@ const (
 	// A document generated for a regulatory submission (an FDA premarket package): the assessment narrative, the device support statement, the support addendum, the CLE and the package manifest. Its submissionKind and submissionPart tags name the submission and the part.
 	ArtifactTypeRegulatoryDocument ArtifactType = "REGULATORY_DOCUMENT"
 	ArtifactTypeOther              ArtifactType = "OTHER"
+	// a stored type this server version does not know; upgrade to read it; never accepted as input
+	ArtifactTypeUnknown ArtifactType = "UNKNOWN"
 )
 
 var AllArtifactType = []ArtifactType{
@@ -83267,6 +83274,7 @@ var AllArtifactType = []ArtifactType{
 	ArtifactTypeVdr,
 	ArtifactTypeBov,
 	ArtifactTypeVex,
+	ArtifactTypeSafetyContext,
 	ArtifactTypeUserDocument,
 	ArtifactTypeDevelopmentDocument,
 	ArtifactTypeProjectDocument,
@@ -83290,6 +83298,7 @@ var AllArtifactType = []ArtifactType{
 	ArtifactTypeAgenticReport,
 	ArtifactTypeRegulatoryDocument,
 	ArtifactTypeOther,
+	ArtifactTypeUnknown,
 }
 
 // AttestProgrammaticAttestProgrammaticAttestation includes the requested fields of the GraphQL type Attestation.
@@ -87698,23 +87707,39 @@ func (v *GetLatestReleaseProgrammaticResponse) GetGetLatestReleaseProgrammatic()
 }
 
 type GetNewVersionInput struct {
-	Component                                 *string                 `json:"component"`
-	Branch                                    string                  `json:"branch"`
-	Modifier                                  *string                 `json:"modifier"`
-	Action                                    *string                 `json:"action"`
-	Metadata                                  *string                 `json:"metadata"`
-	VersionSchema                             *string                 `json:"versionSchema"`
-	Lifecycle                                 *ReleaseLifecycleEnum   `json:"lifecycle"`
-	OnlyVersion                               *bool                   `json:"onlyVersion"`
-	SourceCodeEntry                           *SourceCodeEntryInput   `json:"sourceCodeEntry,omitempty"`
-	Commits                                   []*SourceCodeEntryInput `json:"commits,omitempty"`
-	VcsUri                                    *string                 `json:"vcsUri"`
-	RepoPath                                  *string                 `json:"repoPath"`
-	VcsDisplayName                            *string                 `json:"vcsDisplayName"`
-	CreateComponentIfMissing                  *bool                   `json:"createComponentIfMissing"`
-	CreateComponentName                       *string                 `json:"createComponentName"`
-	CreateComponentVersionSchema              *string                 `json:"createComponentVersionSchema"`
-	CreateComponentFeatureBranchVersionSchema *string                 `json:"createComponentFeatureBranchVersionSchema"`
+	// Component UUID, or for an organization-scoped or FREEFORM key the name of the
+	// component: matched ignoring case and surrounding spaces among the active
+	// components and products of the organization, and it must match exactly one.
+	// An unknown name is an error unless createComponentIfMissing is true, which
+	// then creates the component under that name. When vcsUri is also sent, a name
+	// must be the name of a component of that repository (a component with no
+	// repository and a product are refused).
+	Component       *string                 `json:"component"`
+	Branch          string                  `json:"branch"`
+	Modifier        *string                 `json:"modifier"`
+	Action          *string                 `json:"action"`
+	Metadata        *string                 `json:"metadata"`
+	VersionSchema   *string                 `json:"versionSchema"`
+	Lifecycle       *ReleaseLifecycleEnum   `json:"lifecycle"`
+	OnlyVersion     *bool                   `json:"onlyVersion"`
+	SourceCodeEntry *SourceCodeEntryInput   `json:"sourceCodeEntry,omitempty"`
+	Commits         []*SourceCodeEntryInput `json:"commits,omitempty"`
+	VcsUri          *string                 `json:"vcsUri"`
+	RepoPath        *string                 `json:"repoPath"`
+	VcsDisplayName  *string                 `json:"vcsDisplayName"`
+	// Create the component when it does not exist: looked up by component when
+	// that is a name, otherwise by vcsUri and repoPath. Needs vcsUri. Two calls
+	// that create the same name, or the same repository and path, at once get one
+	// component; a call that waits longer than 30 seconds for the other is told
+	// to retry. An ambiguous name never creates.
+	CreateComponentIfMissing *bool `json:"createComponentIfMissing"`
+	// Name of a component created through createComponentIfMissing when component
+	// is not a name (otherwise derived from vcsUri and repoPath). With a name in
+	// component leave it out: that name is used, and a different value is
+	// refused. Ignored when the component already exists.
+	CreateComponentName                       *string `json:"createComponentName"`
+	CreateComponentVersionSchema              *string `json:"createComponentVersionSchema"`
+	CreateComponentFeatureBranchVersionSchema *string `json:"createComponentFeatureBranchVersionSchema"`
 	// Optional perspective UUID. When supplied with createComponentIfMissing
 	// and the component does not yet exist, the new component is created and
 	// assigned to this perspective; authorization with a FREEFORM key requires
@@ -90476,10 +90501,14 @@ type PullRequestUpsertProgrammaticInput struct {
 	// Target VCS resolution. With a COMPONENT API key the component is
 	// implicit (the key identifies it) -- `component` / `vcsUri` are not
 	// needed. With an ORGANIZATION_RW or FREEFORM key, supply either
-	// `component` (UUID of the target component, whose VCS is used) or
-	// the (`vcsUri`, `repoPath`) pair plus optionally `vcsDisplayName`.
-	// When both are present, `component` wins and vcsUri/repoPath are
-	// ignored.
+	// `component` (UUID or unique name of the target component, whose VCS
+	// is used) or the (`vcsUri`, `repoPath`) pair plus optionally
+	// `vcsDisplayName`. A name is matched ignoring case and surrounding
+	// spaces among the active components and products of the organization;
+	// an unknown name is an error, nothing is created and the pull request
+	// is not registered by repository instead. When both are present,
+	// `component` wins and repoPath is ignored; vcsUri is ignored with a
+	// UUID, and with a name it must be that component's repository.
 	Component      *string `json:"component"`
 	VcsUri         *string `json:"vcsUri"`
 	RepoPath       *string `json:"repoPath"`
@@ -90570,8 +90599,15 @@ func (v *ReleaseApprovalProgrammaticInput) GetComponent() *string { return v.Com
 func (v *ReleaseApprovalProgrammaticInput) GetVersion() *string { return v.Version }
 
 type ReleaseInputProg struct {
-	Version              string                  `json:"version"`
-	Lifecycle            *ReleaseLifecycleEnum   `json:"lifecycle"`
+	Version   string                `json:"version"`
+	Lifecycle *ReleaseLifecycleEnum `json:"lifecycle"`
+	// Component UUID, or for an organization-scoped or FREEFORM key the name of the
+	// component: matched ignoring case and surrounding spaces among the active
+	// components and products of the organization, and it must match exactly one.
+	// An unknown name is an error unless createComponentIfMissing is true, which
+	// then creates the component under that name. When vcsUri is also sent, a name
+	// must be the name of a component of that repository (a component with no
+	// repository and a product are refused).
 	Component            *string                 `json:"component"`
 	Branch               *string                 `json:"branch"`
 	SourceCodeEntry      *SourceCodeEntryInput   `json:"sourceCodeEntry,omitempty"`
@@ -90596,11 +90632,20 @@ type ReleaseInputProg struct {
 	// Release lifecycle date: the CLE END_OF_LIFE projection (TeaTransformerService).
 	// NOT the device support window -- that is declared on the device model at
 	// ComponentData.medicalProfile.deviceSupportWindow and resolved by DeviceLifecycleResolver.
-	Eol                                       *string `json:"eol"`
-	VcsUri                                    *string `json:"vcsUri"`
-	RepoPath                                  *string `json:"repoPath"`
-	VcsDisplayName                            *string `json:"vcsDisplayName"`
-	CreateComponentIfMissing                  *bool   `json:"createComponentIfMissing"`
+	Eol            *string `json:"eol"`
+	VcsUri         *string `json:"vcsUri"`
+	RepoPath       *string `json:"repoPath"`
+	VcsDisplayName *string `json:"vcsDisplayName"`
+	// Create the component when it does not exist: looked up by component when
+	// that is a name, otherwise by vcsUri and repoPath. Needs vcsUri. Two calls
+	// that create the same name, or the same repository and path, at once get one
+	// component; a call that waits longer than 30 seconds for the other is told
+	// to retry. An ambiguous name never creates.
+	CreateComponentIfMissing *bool `json:"createComponentIfMissing"`
+	// Name of a component created through createComponentIfMissing when component
+	// is not a name (otherwise derived from vcsUri and repoPath). With a name in
+	// component leave it out: that name is used, and a different value is
+	// refused. Ignored when the component already exists.
 	CreateComponentName                       *string `json:"createComponentName"`
 	CreateComponentVersionSchema              *string `json:"createComponentVersionSchema"`
 	CreateComponentFeatureBranchVersionSchema *string `json:"createComponentFeatureBranchVersionSchema"`
@@ -90820,11 +90865,39 @@ type ReleaseSbomExportProgrammaticResponse struct {
 	// of the two forms. Needs ARTIFACT_DOWNLOAD on the release; an unknown version is an error, never an
 	// empty document. JSON and CSV come back as text, EXCEL as base64. Writes the merged BOM to the cache
 	// on a miss and a download-log row, as the user export does.
+	// includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
+	// the component or by an SBOM rule) are left out of every media type, with their nested components; a
+	// JSON document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on an
+	// About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
+	// reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. TEA publications and
+	// FDA packages always leave them out; the VDR and the single-artifact download always list them.
 	ReleaseSbomExportProgrammatic *string `json:"releaseSbomExportProgrammatic"`
 }
 
 // GetReleaseSbomExportProgrammatic returns ReleaseSbomExportProgrammaticResponse.ReleaseSbomExportProgrammatic, and is useful for accessing the field via an interface.
 func (v *ReleaseSbomExportProgrammaticResponse) GetReleaseSbomExportProgrammatic() *string {
+	return v.ReleaseSbomExportProgrammatic
+}
+
+// ReleaseSbomExportProgrammaticWithDevResponse is returned by ReleaseSbomExportProgrammaticWithDev on success.
+type ReleaseSbomExportProgrammaticWithDevResponse struct {
+	// The merged release SBOM as the Export Release BOM dialog downloads it (releaseSbomExport), for an
+	// API key, an exchanged token or a CLI login (task SCORE-24). Name the release by release (uuid), or
+	// by componentId (uuid, or with an organization-scoped key the unique name) and version; exactly one
+	// of the two forms. Needs ARTIFACT_DOWNLOAD on the release; an unknown version is an error, never an
+	// empty document. JSON and CSV come back as text, EXCEL as base64. Writes the merged BOM to the cache
+	// on a miss and a download-log row, as the user export does.
+	// includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
+	// the component or by an SBOM rule) are left out of every media type, with their nested components; a
+	// JSON document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on an
+	// About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
+	// reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. TEA publications and
+	// FDA packages always leave them out; the VDR and the single-artifact download always list them.
+	ReleaseSbomExportProgrammatic *string `json:"releaseSbomExportProgrammatic"`
+}
+
+// GetReleaseSbomExportProgrammatic returns ReleaseSbomExportProgrammaticWithDevResponse.ReleaseSbomExportProgrammatic, and is useful for accessing the field via an interface.
+func (v *ReleaseSbomExportProgrammaticWithDevResponse) GetReleaseSbomExportProgrammatic() *string {
 	return v.ReleaseSbomExportProgrammatic
 }
 
@@ -90834,11 +90907,35 @@ type ReleaseSbomScoreProgrammaticResponse struct {
 	// SCORE-24). The release is named as for releaseSbomExportProgrammatic, behind the same checks; the
 	// other arguments are releaseSbomScore's. A failed score is one error with extensions.code
 	// SBOM_SCORE_ERROR and extensions.reason, as releaseSbomScore answers.
+	// includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
+	// the component or by an SBOM rule) are left out of every media type, with their nested components;
+	// the scored document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on
+	// an About sheet; a CSV has no place for it. TEA publications and FDA packages always leave them out;
+	// the VDR and the single-artifact download always list them.
 	ReleaseSbomScoreProgrammatic *string `json:"releaseSbomScoreProgrammatic"`
 }
 
 // GetReleaseSbomScoreProgrammatic returns ReleaseSbomScoreProgrammaticResponse.ReleaseSbomScoreProgrammatic, and is useful for accessing the field via an interface.
 func (v *ReleaseSbomScoreProgrammaticResponse) GetReleaseSbomScoreProgrammatic() *string {
+	return v.ReleaseSbomScoreProgrammatic
+}
+
+// ReleaseSbomScoreProgrammaticWithDevResponse is returned by ReleaseSbomScoreProgrammaticWithDev on success.
+type ReleaseSbomScoreProgrammaticWithDevResponse struct {
+	// Readiness score of the merged release BOM, as releaseSbomScore scores it for a signed-in user (task
+	// SCORE-24). The release is named as for releaseSbomExportProgrammatic, behind the same checks; the
+	// other arguments are releaseSbomScore's. A failed score is one error with extensions.code
+	// SBOM_SCORE_ERROR and extensions.reason, as releaseSbomScore answers.
+	// includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
+	// the component or by an SBOM rule) are left out of every media type, with their nested components;
+	// the scored document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on
+	// an About sheet; a CSV has no place for it. TEA publications and FDA packages always leave them out;
+	// the VDR and the single-artifact download always list them.
+	ReleaseSbomScoreProgrammatic *string `json:"releaseSbomScoreProgrammatic"`
+}
+
+// GetReleaseSbomScoreProgrammatic returns ReleaseSbomScoreProgrammaticWithDevResponse.ReleaseSbomScoreProgrammatic, and is useful for accessing the field via an interface.
+func (v *ReleaseSbomScoreProgrammaticWithDevResponse) GetReleaseSbomScoreProgrammatic() *string {
 	return v.ReleaseSbomScoreProgrammatic
 }
 
@@ -93046,6 +93143,10 @@ func (v *SwitchInstanceProductFeatureSetSwitchInstanceProductFeatureSetInstance)
 }
 
 type SynchronizeBranchInput struct {
+	// Component UUID, or for an organization-scoped or FREEFORM key the unique name
+	// of an active component or product of the organization (never created here).
+	// When vcsUri is also sent, a name must be the name of a component of that
+	// repository.
 	Component    *string   `json:"component"`
 	LiveBranches []*string `json:"liveBranches"`
 	VcsUri       *string   `json:"vcsUri"`
@@ -93153,6 +93254,18 @@ var AllTeaArtifactChecksumType = []TeaArtifactChecksumType{
 	TeaArtifactChecksumTypeBlake2b384,
 	TeaArtifactChecksumTypeBlake2b512,
 	TeaArtifactChecksumTypeBlake3,
+}
+
+type UploadCompression string
+
+const (
+	UploadCompressionNone UploadCompression = "NONE"
+	UploadCompressionGzip UploadCompression = "GZIP"
+)
+
+var AllUploadCompression = []UploadCompression{
+	UploadCompressionNone,
+	UploadCompressionGzip,
 }
 
 // UpsertPullRequestProgrammaticResponse is returned by UpsertPullRequestProgrammatic on success.
@@ -95360,6 +95473,78 @@ func (v *__ReleaseSbomExportProgrammaticInput) GetExcludeFileComponents() *bool 
 	return v.ExcludeFileComponents
 }
 
+// __ReleaseSbomExportProgrammaticWithDevInput is used internally by genqlient
+type __ReleaseSbomExportProgrammaticWithDevInput struct {
+	Release                        *string                 `json:"release"`
+	ComponentId                    *string                 `json:"componentId"`
+	Version                        *string                 `json:"version"`
+	TldOnly                        *bool                   `json:"tldOnly"`
+	IgnoreDev                      *bool                   `json:"ignoreDev"`
+	Structure                      *BomStructureType       `json:"structure"`
+	BelongsTo                      *ArtifactBelongsToEnum  `json:"belongsTo"`
+	MediaType                      *BomMediaType           `json:"mediaType"`
+	ExcludeCoverageTypes           []*ArtifactCoverageType `json:"excludeCoverageTypes"`
+	IncludeSupportMetadata         *bool                   `json:"includeSupportMetadata"`
+	IncludeInternalMetadata        *bool                   `json:"includeInternalMetadata"`
+	ExcludeFileComponents          *bool                   `json:"excludeFileComponents"`
+	IncludeDevClassifiedComponents *bool                   `json:"includeDevClassifiedComponents"`
+}
+
+// GetRelease returns __ReleaseSbomExportProgrammaticWithDevInput.Release, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetRelease() *string { return v.Release }
+
+// GetComponentId returns __ReleaseSbomExportProgrammaticWithDevInput.ComponentId, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetComponentId() *string { return v.ComponentId }
+
+// GetVersion returns __ReleaseSbomExportProgrammaticWithDevInput.Version, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetVersion() *string { return v.Version }
+
+// GetTldOnly returns __ReleaseSbomExportProgrammaticWithDevInput.TldOnly, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetTldOnly() *bool { return v.TldOnly }
+
+// GetIgnoreDev returns __ReleaseSbomExportProgrammaticWithDevInput.IgnoreDev, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetIgnoreDev() *bool { return v.IgnoreDev }
+
+// GetStructure returns __ReleaseSbomExportProgrammaticWithDevInput.Structure, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetStructure() *BomStructureType {
+	return v.Structure
+}
+
+// GetBelongsTo returns __ReleaseSbomExportProgrammaticWithDevInput.BelongsTo, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetBelongsTo() *ArtifactBelongsToEnum {
+	return v.BelongsTo
+}
+
+// GetMediaType returns __ReleaseSbomExportProgrammaticWithDevInput.MediaType, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetMediaType() *BomMediaType {
+	return v.MediaType
+}
+
+// GetExcludeCoverageTypes returns __ReleaseSbomExportProgrammaticWithDevInput.ExcludeCoverageTypes, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetExcludeCoverageTypes() []*ArtifactCoverageType {
+	return v.ExcludeCoverageTypes
+}
+
+// GetIncludeSupportMetadata returns __ReleaseSbomExportProgrammaticWithDevInput.IncludeSupportMetadata, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetIncludeSupportMetadata() *bool {
+	return v.IncludeSupportMetadata
+}
+
+// GetIncludeInternalMetadata returns __ReleaseSbomExportProgrammaticWithDevInput.IncludeInternalMetadata, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetIncludeInternalMetadata() *bool {
+	return v.IncludeInternalMetadata
+}
+
+// GetExcludeFileComponents returns __ReleaseSbomExportProgrammaticWithDevInput.ExcludeFileComponents, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetExcludeFileComponents() *bool {
+	return v.ExcludeFileComponents
+}
+
+// GetIncludeDevClassifiedComponents returns __ReleaseSbomExportProgrammaticWithDevInput.IncludeDevClassifiedComponents, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetIncludeDevClassifiedComponents() *bool {
+	return v.IncludeDevClassifiedComponents
+}
+
 // __ReleaseSbomScoreProgrammaticInput is used internally by genqlient
 type __ReleaseSbomScoreProgrammaticInput struct {
 	Release                 *string                 `json:"release"`
@@ -95421,6 +95606,76 @@ func (v *__ReleaseSbomScoreProgrammaticInput) GetExcludeFileComponents() *bool {
 
 // GetProfiles returns __ReleaseSbomScoreProgrammaticInput.Profiles, and is useful for accessing the field via an interface.
 func (v *__ReleaseSbomScoreProgrammaticInput) GetProfiles() []string { return v.Profiles }
+
+// __ReleaseSbomScoreProgrammaticWithDevInput is used internally by genqlient
+type __ReleaseSbomScoreProgrammaticWithDevInput struct {
+	Release                        *string                 `json:"release"`
+	ComponentId                    *string                 `json:"componentId"`
+	Version                        *string                 `json:"version"`
+	TldOnly                        *bool                   `json:"tldOnly"`
+	IgnoreDev                      *bool                   `json:"ignoreDev"`
+	Structure                      *BomStructureType       `json:"structure"`
+	BelongsTo                      *ArtifactBelongsToEnum  `json:"belongsTo"`
+	ExcludeCoverageTypes           []*ArtifactCoverageType `json:"excludeCoverageTypes"`
+	IncludeSupportMetadata         *bool                   `json:"includeSupportMetadata"`
+	IncludeInternalMetadata        *bool                   `json:"includeInternalMetadata"`
+	ExcludeFileComponents          *bool                   `json:"excludeFileComponents"`
+	IncludeDevClassifiedComponents *bool                   `json:"includeDevClassifiedComponents"`
+	Profiles                       []string                `json:"profiles"`
+}
+
+// GetRelease returns __ReleaseSbomScoreProgrammaticWithDevInput.Release, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetRelease() *string { return v.Release }
+
+// GetComponentId returns __ReleaseSbomScoreProgrammaticWithDevInput.ComponentId, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetComponentId() *string { return v.ComponentId }
+
+// GetVersion returns __ReleaseSbomScoreProgrammaticWithDevInput.Version, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetVersion() *string { return v.Version }
+
+// GetTldOnly returns __ReleaseSbomScoreProgrammaticWithDevInput.TldOnly, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetTldOnly() *bool { return v.TldOnly }
+
+// GetIgnoreDev returns __ReleaseSbomScoreProgrammaticWithDevInput.IgnoreDev, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetIgnoreDev() *bool { return v.IgnoreDev }
+
+// GetStructure returns __ReleaseSbomScoreProgrammaticWithDevInput.Structure, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetStructure() *BomStructureType {
+	return v.Structure
+}
+
+// GetBelongsTo returns __ReleaseSbomScoreProgrammaticWithDevInput.BelongsTo, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetBelongsTo() *ArtifactBelongsToEnum {
+	return v.BelongsTo
+}
+
+// GetExcludeCoverageTypes returns __ReleaseSbomScoreProgrammaticWithDevInput.ExcludeCoverageTypes, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetExcludeCoverageTypes() []*ArtifactCoverageType {
+	return v.ExcludeCoverageTypes
+}
+
+// GetIncludeSupportMetadata returns __ReleaseSbomScoreProgrammaticWithDevInput.IncludeSupportMetadata, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetIncludeSupportMetadata() *bool {
+	return v.IncludeSupportMetadata
+}
+
+// GetIncludeInternalMetadata returns __ReleaseSbomScoreProgrammaticWithDevInput.IncludeInternalMetadata, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetIncludeInternalMetadata() *bool {
+	return v.IncludeInternalMetadata
+}
+
+// GetExcludeFileComponents returns __ReleaseSbomScoreProgrammaticWithDevInput.ExcludeFileComponents, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetExcludeFileComponents() *bool {
+	return v.ExcludeFileComponents
+}
+
+// GetIncludeDevClassifiedComponents returns __ReleaseSbomScoreProgrammaticWithDevInput.IncludeDevClassifiedComponents, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetIncludeDevClassifiedComponents() *bool {
+	return v.IncludeDevClassifiedComponents
+}
+
+// GetProfiles returns __ReleaseSbomScoreProgrammaticWithDevInput.Profiles, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetProfiles() []string { return v.Profiles }
 
 // __ReleasecompletionfinalizerProgrammaticInput is used internally by genqlient
 type __ReleasecompletionfinalizerProgrammaticInput struct {
@@ -110851,6 +111106,65 @@ func ReleaseSbomExportProgrammatic(
 	return data_, err_
 }
 
+// The mutation executed by ReleaseSbomExportProgrammaticWithDev.
+const ReleaseSbomExportProgrammaticWithDev_Operation = `
+mutation ReleaseSbomExportProgrammaticWithDev ($release: ID, $componentId: ID, $version: String, $tldOnly: Boolean, $ignoreDev: Boolean, $structure: BomStructureType, $belongsTo: ArtifactBelongsToEnum, $mediaType: BomMediaType, $excludeCoverageTypes: [ArtifactCoverageType], $includeSupportMetadata: Boolean, $includeInternalMetadata: Boolean, $excludeFileComponents: Boolean, $includeDevClassifiedComponents: Boolean) {
+	releaseSbomExportProgrammatic(release: $release, componentId: $componentId, version: $version, tldOnly: $tldOnly, ignoreDev: $ignoreDev, structure: $structure, belongsTo: $belongsTo, mediaType: $mediaType, excludeCoverageTypes: $excludeCoverageTypes, includeSupportMetadata: $includeSupportMetadata, includeInternalMetadata: $includeInternalMetadata, excludeFileComponents: $excludeFileComponents, includeDevClassifiedComponents: $includeDevClassifiedComponents)
+}
+`
+
+// from rearm-cli exportReleaseBom.go (--includedevclassified): the export operation above plus the
+// DEV-classified switch. A separate document so a default run keeps working against a server
+// whose schema lacks the argument (FDAW-280).
+func ReleaseSbomExportProgrammaticWithDev(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	release *string,
+	componentId *string,
+	version *string,
+	tldOnly *bool,
+	ignoreDev *bool,
+	structure *BomStructureType,
+	belongsTo *ArtifactBelongsToEnum,
+	mediaType *BomMediaType,
+	excludeCoverageTypes []*ArtifactCoverageType,
+	includeSupportMetadata *bool,
+	includeInternalMetadata *bool,
+	excludeFileComponents *bool,
+	includeDevClassifiedComponents *bool,
+) (data_ *ReleaseSbomExportProgrammaticWithDevResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ReleaseSbomExportProgrammaticWithDev",
+		Query:  ReleaseSbomExportProgrammaticWithDev_Operation,
+		Variables: &__ReleaseSbomExportProgrammaticWithDevInput{
+			Release:                        release,
+			ComponentId:                    componentId,
+			Version:                        version,
+			TldOnly:                        tldOnly,
+			IgnoreDev:                      ignoreDev,
+			Structure:                      structure,
+			BelongsTo:                      belongsTo,
+			MediaType:                      mediaType,
+			ExcludeCoverageTypes:           excludeCoverageTypes,
+			IncludeSupportMetadata:         includeSupportMetadata,
+			IncludeInternalMetadata:        includeInternalMetadata,
+			ExcludeFileComponents:          excludeFileComponents,
+			IncludeDevClassifiedComponents: includeDevClassifiedComponents,
+		},
+	}
+
+	data_ = &ReleaseSbomExportProgrammaticWithDevResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The query executed by ReleaseSbomScoreProgrammatic.
 const ReleaseSbomScoreProgrammatic_Operation = `
 query ReleaseSbomScoreProgrammatic ($release: ID, $componentId: ID, $version: String, $tldOnly: Boolean, $ignoreDev: Boolean, $structure: BomStructureType, $belongsTo: ArtifactBelongsToEnum, $excludeCoverageTypes: [ArtifactCoverageType], $includeSupportMetadata: Boolean, $includeInternalMetadata: Boolean, $excludeFileComponents: Boolean, $profiles: [String!]!) {
@@ -110895,6 +111209,63 @@ func ReleaseSbomScoreProgrammatic(
 	}
 
 	data_ = &ReleaseSbomScoreProgrammaticResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by ReleaseSbomScoreProgrammaticWithDev.
+const ReleaseSbomScoreProgrammaticWithDev_Operation = `
+query ReleaseSbomScoreProgrammaticWithDev ($release: ID, $componentId: ID, $version: String, $tldOnly: Boolean, $ignoreDev: Boolean, $structure: BomStructureType, $belongsTo: ArtifactBelongsToEnum, $excludeCoverageTypes: [ArtifactCoverageType], $includeSupportMetadata: Boolean, $includeInternalMetadata: Boolean, $excludeFileComponents: Boolean, $includeDevClassifiedComponents: Boolean, $profiles: [String!]!) {
+	releaseSbomScoreProgrammatic(release: $release, componentId: $componentId, version: $version, tldOnly: $tldOnly, ignoreDev: $ignoreDev, structure: $structure, belongsTo: $belongsTo, excludeCoverageTypes: $excludeCoverageTypes, includeSupportMetadata: $includeSupportMetadata, includeInternalMetadata: $includeInternalMetadata, excludeFileComponents: $excludeFileComponents, includeDevClassifiedComponents: $includeDevClassifiedComponents, profiles: $profiles)
+}
+`
+
+// from rearm-cli exportReleaseBom.go (--includedevclassified): the score operation plus the switch.
+func ReleaseSbomScoreProgrammaticWithDev(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	release *string,
+	componentId *string,
+	version *string,
+	tldOnly *bool,
+	ignoreDev *bool,
+	structure *BomStructureType,
+	belongsTo *ArtifactBelongsToEnum,
+	excludeCoverageTypes []*ArtifactCoverageType,
+	includeSupportMetadata *bool,
+	includeInternalMetadata *bool,
+	excludeFileComponents *bool,
+	includeDevClassifiedComponents *bool,
+	profiles []string,
+) (data_ *ReleaseSbomScoreProgrammaticWithDevResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ReleaseSbomScoreProgrammaticWithDev",
+		Query:  ReleaseSbomScoreProgrammaticWithDev_Operation,
+		Variables: &__ReleaseSbomScoreProgrammaticWithDevInput{
+			Release:                        release,
+			ComponentId:                    componentId,
+			Version:                        version,
+			TldOnly:                        tldOnly,
+			IgnoreDev:                      ignoreDev,
+			Structure:                      structure,
+			BelongsTo:                      belongsTo,
+			ExcludeCoverageTypes:           excludeCoverageTypes,
+			IncludeSupportMetadata:         includeSupportMetadata,
+			IncludeInternalMetadata:        includeInternalMetadata,
+			ExcludeFileComponents:          excludeFileComponents,
+			IncludeDevClassifiedComponents: includeDevClassifiedComponents,
+			Profiles:                       profiles,
+		},
+	}
+
+	data_ = &ReleaseSbomScoreProgrammaticWithDevResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

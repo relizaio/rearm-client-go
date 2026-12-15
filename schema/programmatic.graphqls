@@ -205,6 +205,11 @@ type Query {
   SCORE-24). The release is named as for releaseSbomExportProgrammatic, behind the same checks; the
   other arguments are releaseSbomScore's. A failed score is one error with extensions.code
   SBOM_SCORE_ERROR and extensions.reason, as releaseSbomScore answers.
+  includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
+  the component or by an SBOM rule) are left out of every media type, with their nested components;
+  the scored document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on
+  an About sheet; a CSV has no place for it. TEA publications and FDA packages always leave them out;
+  the VDR and the single-artifact download always list them.
   """
   releaseSbomScoreProgrammatic(
   release: ID
@@ -218,6 +223,7 @@ type Query {
   includeSupportMetadata: Boolean
   includeInternalMetadata: Boolean
   excludeFileComponents: Boolean
+  includeDevClassifiedComponents: Boolean
   profiles: [String!]!): String
   getLatestReleaseProgrammaticCdx(release: GetLatestReleaseInput!): String
   getLatestReleaseProgrammatic(release: GetLatestReleaseInput!): Release
@@ -677,6 +683,12 @@ The session is required and must belong to the calling key's agent: the LOCK_REL
   of the two forms. Needs ARTIFACT_DOWNLOAD on the release; an unknown version is an error, never an
   empty document. JSON and CSV come back as text, EXCEL as base64. Writes the merged BOM to the cache
   on a miss and a download-log row, as the user export does.
+  includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
+  the component or by an SBOM rule) are left out of every media type, with their nested components; a
+  JSON document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on an
+  About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
+  reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. TEA publications and
+  FDA packages always leave them out; the VDR and the single-artifact download always list them.
   """
   releaseSbomExportProgrammatic(
   release: ID
@@ -690,7 +702,8 @@ The session is required and must belong to the calling key's agent: the LOCK_REL
   excludeCoverageTypes: [ArtifactCoverageType]
   includeSupportMetadata: Boolean
   includeInternalMetadata: Boolean
-  excludeFileComponents: Boolean): String
+  excludeFileComponents: Boolean
+  includeDevClassifiedComponents: Boolean): String
   instData(instance: InstanceDataInput!): Object
   instanceDeploymentEventsProgrammatic(events: [InstanceDeploymentEventInput!]!): Object
   setInstanceSealedSecretCert(sealedCert: String!): Boolean
@@ -1826,6 +1839,8 @@ type SubmissionVersion {
   build: VersionBuild
   "Why this version was drafted; null on a version written before Finalize."
   newVersionReason: NewVersionReason
+  "The FDA documentation level stated for this version at Finalize; null when none was stated or the version was made before it could be."
+  documentationLevel: FdaDocumentationLevel
   "The version this one replaces, as its draft named it."
   replaces: ReplacesRef
   "The counts of the build's diff against its baseline; null without one."
@@ -3587,10 +3602,14 @@ input PullRequestUpsertProgrammaticInput {
   Target VCS resolution. With a COMPONENT API key the component is
   implicit (the key identifies it) -- `component` / `vcsUri` are not
   needed. With an ORGANIZATION_RW or FREEFORM key, supply either
-  `component` (UUID of the target component, whose VCS is used) or
-  the (`vcsUri`, `repoPath`) pair plus optionally `vcsDisplayName`.
-  When both are present, `component` wins and vcsUri/repoPath are
-  ignored.
+  `component` (UUID or unique name of the target component, whose VCS
+  is used) or the (`vcsUri`, `repoPath`) pair plus optionally
+  `vcsDisplayName`. A name is matched ignoring case and surrounding
+  spaces among the active components and products of the organization;
+  an unknown name is an error, nothing is created and the pull request
+  is not registered by repository instead. When both are present,
+  `component` wins and repoPath is ignored; vcsUri is ignored with a
+  UUID, and with a name it must be that component's repository.
   """
   component: ID
   vcsUri: String
@@ -3625,6 +3644,15 @@ type Version {
 }
 
 input GetNewVersionInput {
+  """
+  Component UUID, or for an organization-scoped or FREEFORM key the name of the
+  component: matched ignoring case and surrounding spaces among the active
+  components and products of the organization, and it must match exactly one.
+  An unknown name is an error unless createComponentIfMissing is true, which
+  then creates the component under that name. When vcsUri is also sent, a name
+  must be the name of a component of that repository (a component with no
+  repository and a product are refused).
+  """
   component: ID
   branch: String!
   modifier: String
@@ -3638,7 +3666,20 @@ input GetNewVersionInput {
   vcsUri: String
   repoPath: String
   vcsDisplayName: String
+  """
+  Create the component when it does not exist: looked up by component when
+  that is a name, otherwise by vcsUri and repoPath. Needs vcsUri. Two calls
+  that create the same name, or the same repository and path, at once get one
+  component; a call that waits longer than 30 seconds for the other is told
+  to retry. An ambiguous name never creates.
+  """
   createComponentIfMissing: Boolean
+  """
+  Name of a component created through createComponentIfMissing when component
+  is not a name (otherwise derived from vcsUri and repoPath). With a name in
+  component leave it out: that name is used, and a different value is
+  refused. Ignored when the component already exists.
+  """
   createComponentName: String
   createComponentVersionSchema: String
   createComponentFeatureBranchVersionSchema: String
@@ -3783,6 +3824,15 @@ type Lock {
 input ReleaseInputProg {
   version: String!
   lifecycle: ReleaseLifecycleEnum
+  """
+  Component UUID, or for an organization-scoped or FREEFORM key the name of the
+  component: matched ignoring case and surrounding spaces among the active
+  components and products of the organization, and it must match exactly one.
+  An unknown name is an error unless createComponentIfMissing is true, which
+  then creates the component under that name. When vcsUri is also sent, a name
+  must be the name of a component of that repository (a component with no
+  repository and a product are refused).
+  """
   component: ID
   branch: String
   sourceCodeEntry: SourceCodeEntryInput
@@ -3817,7 +3867,20 @@ input ReleaseInputProg {
   vcsUri: String
   repoPath: String
   vcsDisplayName: String
+  """
+  Create the component when it does not exist: looked up by component when
+  that is a name, otherwise by vcsUri and repoPath. Needs vcsUri. Two calls
+  that create the same name, or the same repository and path, at once get one
+  component; a call that waits longer than 30 seconds for the other is told
+  to retry. An ambiguous name never creates.
+  """
   createComponentIfMissing: Boolean
+  """
+  Name of a component created through createComponentIfMissing when component
+  is not a name (otherwise derived from vcsUri and repoPath). With a name in
+  component leave it out: that name is used, and a different value is
+  refused. Ignored when the component already exists.
+  """
   createComponentName: String
   createComponentVersionSchema: String
   createComponentFeatureBranchVersionSchema: String
@@ -4099,6 +4162,12 @@ input ReleaseApprovalProgrammaticInput {
 }
 
 input SynchronizeBranchInput {
+  """
+  Component UUID, or for an organization-scoped or FREEFORM key the unique name
+  of an active component or product of the organization (never created here).
+  When vcsUri is also sent, a name must be the name of a component of that
+  repository.
+  """
   component: String
   liveBranches: [String]
   vcsUri: String
@@ -6065,6 +6134,16 @@ type SubmissionAct {
   decision: FdaDecision
   byVersion: Int
   replacedBy: SubmissionReplacedBy
+  "CHANGE_DRAFT_REASON: the new reason category (the new text is reasonText)."
+  reasonCategory: NewVersionReason
+  "CHANGE_DRAFT_REASON: the category the draft held before the change."
+  previousReasonCategory: NewVersionReason
+  "CHANGE_DRAFT_REASON: the text the draft held before the change."
+  previousReasonText: String
+  "CHANGE_DRAFT_DOCUMENTATION_LEVEL: the new level; null when it was cleared."
+  documentationLevel: FdaDocumentationLevel
+  "CHANGE_DRAFT_DOCUMENTATION_LEVEL: the level the draft held before the change."
+  previousDocumentationLevel: FdaDocumentationLevel
 }
 
 """
@@ -6150,6 +6229,14 @@ enum NewVersionReason {
   FDA_REQUEST_RESPONSE
   CORRECTION
   OTHER
+}
+
+"""
+The FDA documentation level a manufacturer states (FDA premarket software guidance, 2023). ReARM records it and does not check it.
+"""
+enum FdaDocumentationLevel {
+  BASIC
+  ENHANCED
 }
 
 """
@@ -6501,6 +6588,8 @@ type SubmissionDraft {
   startedBy: DraftActor!
   reasonCategory: NewVersionReason!
   reasonText: String
+  "The FDA documentation level stated for this draft; null while none is stated."
+  documentationLevel: FdaDocumentationLevel
   replaces: ReplacesRef
   job: DraftJob!
   build: DraftBuild
@@ -8872,6 +8961,7 @@ input ArtifactInput {
   version: String
   file: Upload
   fileSce: Upload
+  fileCompression: UploadCompression
   stripBom: StripBomEnum
   digestRecords: [DigestRecordInput]
   artifacts: [ArtifactInput]
@@ -10216,6 +10306,8 @@ enum SubmissionActKind {
   WITHDRAW
   CANCEL
   MIGRATED
+  CHANGE_DRAFT_REASON
+  CHANGE_DRAFT_DOCUMENTATION_LEVEL
 }
 
 """
@@ -10621,6 +10713,7 @@ enum ArtifactType {
   VDR
   BOV
   VEX
+  SAFETY_CONTEXT
   USER_DOCUMENT
   DEVELOPMENT_DOCUMENT
   PROJECT_DOCUMENT
@@ -10650,6 +10743,10 @@ enum ArtifactType {
   """
   REGULATORY_DOCUMENT
   OTHER
+  """
+  a stored type this server version does not know; upgrade to read it; never accepted as input
+  """
+  UNKNOWN
 }
 
 enum BomFormat {
@@ -10719,8 +10816,12 @@ type ImportSummary {
   proposalsAutoRejected: Int
   attestationsDeferred: Int
   statementsUnmatched: Int
+  statementsAwaitingReconcile: Int
   statementsErrored: Int
+  statementsUnchanged: Int
   errorMessages: [String]
+  demotions: [ImportDemotionCount!]
+  overrideOutcome: ImportOverrideOutcome
 }
 
 type VexImportSummary {
@@ -10731,6 +10832,7 @@ type VexImportSummary {
   attestationsDeferred: Int
   statementsUnmatched: Int
   statementsErrored: Int
+  statementsUnchanged: Int
   errorMessages: [String]
 }
 
@@ -11809,6 +11911,14 @@ enum TeaRideAlongStatus {
   """
   SKIPPED_LINK_NOT_HTTP_URL
   """
+  the artifact's stored type is not known to this server version.
+  """
+  SKIPPED_UNKNOWN_TYPE
+  """
+  a SAFETY_CONTEXT document is published only when every level it declares is the level ReARM applies to the release (accepted, in effect, not overridden).
+  """
+  SKIPPED_SAFETY_NOT_ACCEPTED
+  """
   a VDR snapshot stored by a release action: never published on TEA (FDAW-80).
   """
   SKIPPED_VDR_SNAPSHOT
@@ -11961,6 +12071,11 @@ enum InventoryType {
 }
 
 scalar Upload
+
+enum UploadCompression {
+  NONE
+  GZIP
+}
 
 enum StripBomEnum {
   TRUE
@@ -12665,6 +12780,19 @@ enum DigestScope {
   RAW_OCI_STORAGE
 }
 
+type ImportDemotionCount {
+  reason: ImportDemotionReason!
+  count: Int!
+}
+
+enum ImportOverrideOutcome {
+  NONE
+  UNCHANGED
+  LOWERED
+  RAISED
+  IGNORED
+}
+
 enum UpstreamVexImportState {
   PENDING
   IMPORTED
@@ -13217,6 +13345,16 @@ enum ObservedItemStatus {
   UNKNOWN
 }
 
+enum ImportDemotionReason {
+  NO_FINDING_ANALYSIS_WRITE
+  SAME_SCOPE_CONFLICT
+  BROADER_SCOPE_CONFLICT
+  SEVERITY_MISSING
+  SEVERITY_CHANGE
+  UNCONTROLLED_RISK_CONFLICT
+  PERSON_DECISION_REQUIRED
+}
+
 """
 The submission version a draft build was compared with.
 """
@@ -13382,6 +13520,7 @@ enum FindingSbomMissReason {
   NO_INVENTORY
   INVENTORY_PENDING
   NOT_IN_INVENTORY
+  NOT_IN_ANALYSED_INVENTORY
 }
 
 type DiffComponent {

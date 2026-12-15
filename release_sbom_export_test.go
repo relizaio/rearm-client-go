@@ -110,10 +110,15 @@ func TestEachOperationArgumentIsItsOwnVariableAndTheSchemaFieldsArgumentsAreAllT
 		t.Fatalf("%s is not a root field of the schema", name)
 		return nil
 	}
-	for _, op := range []struct{ field, document string }{
-		{"releaseSbomExportProgrammatic", ReleaseSbomExportProgrammatic_Operation},
-		{"releaseSbomScoreProgrammatic", ReleaseSbomScoreProgrammatic_Operation},
-		{"getReleaseByCommitProgrammatic", GetReleaseByCommitProgrammatic_Operation},
+	// The two default operations leave the DEV switch out on purpose (FDAW-280): a default CLI run keeps
+	// working against a server whose schema lacks the argument. The WithDev operations carry it.
+	const devSwitch = "includeDevClassifiedComponents"
+	for _, op := range []struct{ field, document, leftOut string }{
+		{"releaseSbomExportProgrammatic", ReleaseSbomExportProgrammatic_Operation, devSwitch},
+		{"releaseSbomScoreProgrammatic", ReleaseSbomScoreProgrammatic_Operation, devSwitch},
+		{"releaseSbomExportProgrammatic", ReleaseSbomExportProgrammaticWithDev_Operation, ""},
+		{"releaseSbomScoreProgrammatic", ReleaseSbomScoreProgrammaticWithDev_Operation, ""},
+		{"getReleaseByCommitProgrammatic", GetReleaseByCommitProgrammatic_Operation, ""},
 	} {
 		doc, gerr := parser.ParseQuery(&ast.Source{Input: op.document})
 		if gerr != nil {
@@ -127,7 +132,12 @@ func TestEachOperationArgumentIsItsOwnVariableAndTheSchemaFieldsArgumentsAreAllT
 		if !ok || root.Name != op.field {
 			t.Fatalf("the operation selects %s, got %v", op.field, operation.SelectionSet[0])
 		}
-		want := schemaField(op.field).Arguments
+		var want ast.ArgumentDefinitionList
+		for _, a := range schemaField(op.field).Arguments {
+			if a.Name != op.leftOut {
+				want = append(want, a)
+			}
+		}
 		var wantNames, gotNames []string
 		for _, a := range want {
 			wantNames = append(wantNames, a.Name)
@@ -153,6 +163,40 @@ func TestEachOperationArgumentIsItsOwnVariableAndTheSchemaFieldsArgumentsAreAllT
 			} else if v.Type.String() != arg.Type.String() {
 				t.Errorf("%s: $%s is %s, the argument is %s", op.field, v.Variable, v.Type.String(), arg.Type.String())
 			}
+		}
+	}
+}
+
+// FDAW-280 C1: the two WithDev operations carry includeDevClassifiedComponents and otherwise have the
+// variable list of the operation they extend; the existing operations do not carry it.
+func TestTheWithDevOperationsAddOnlyTheDevSwitch(t *testing.T) {
+	vars := func(document string) []string {
+		doc, gerr := parser.ParseQuery(&ast.Source{Input: document})
+		if gerr != nil {
+			t.Fatal(gerr)
+		}
+		var out []string
+		for _, v := range doc.Operations[0].VariableDefinitions {
+			out = append(out, v.Variable+":"+v.Type.String())
+		}
+		sort.Strings(out)
+		return out
+	}
+	for _, p := range []struct{ base, withDev, kind string }{
+		{ReleaseSbomExportProgrammatic_Operation, ReleaseSbomExportProgrammaticWithDev_Operation, "mutation"},
+		{ReleaseSbomScoreProgrammatic_Operation, ReleaseSbomScoreProgrammaticWithDev_Operation, "query"},
+	} {
+		if strings.Contains(p.base, "includeDevClassifiedComponents") {
+			t.Errorf("the existing operation names includeDevClassifiedComponents:\n%s", p.base)
+		}
+		if !strings.HasPrefix(strings.TrimSpace(p.withDev), p.kind+" ") ||
+			!strings.Contains(p.withDev, "includeDevClassifiedComponents: $includeDevClassifiedComponents") {
+			t.Errorf("the WithDev %s does not pass the switch through:\n%s", p.kind, p.withDev)
+		}
+		want := append(vars(p.base), "includeDevClassifiedComponents:Boolean")
+		sort.Strings(want)
+		if got := vars(p.withDev); !reflect.DeepEqual(want, got) {
+			t.Errorf("WithDev variables:\nwant %v\ngot  %v", want, got)
 		}
 	}
 }
