@@ -1,5 +1,9 @@
 # from rearm-cli addArtifact.go
-mutation AddArtifactProgrammatic($artifactInput: AddArtifactInput) {
+# A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+# variables input that carries the key, even as null, so the field is left out of the request when nil.
+# @genqlient(for: "ArtifactInput.fileCompression", omitempty: true)
+mutation AddArtifactProgrammatic(
+	$artifactInput: AddArtifactInput) {
 				addArtifactProgrammatic(artifactInput: $artifactInput) {
 					uuid
 					version
@@ -12,6 +16,9 @@ mutation AddArtifactProgrammatic($artifactInput: AddArtifactInput) {
 # A server without FDAW-74 does not declare displayedVersion and refuses a variables input that
 # carries the key, even as null, so the field is left out of the request when nil.
 # @genqlient(for: "ReleaseInputProg.displayedVersion", omitempty: true)
+# A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+# variables input that carries the key, even as null, so the field is left out of the request when nil.
+# @genqlient(for: "ArtifactInput.fileCompression", omitempty: true)
 mutation AddReleaseProgrammatic(
 	$releaseInputProg: ReleaseInputProg!) {addReleaseProgrammatic(release:$releaseInputProg) {
 	uuid
@@ -37,6 +44,9 @@ mutation AddReleaseProgrammatic(
 # A server without FDAW-74 does not declare displayedVersion and refuses a variables input that
 # carries the key, even as null, so the field is left out of the request when nil.
 # @genqlient(for: "ReleaseInputProg.displayedVersion", omitempty: true)
+# A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+# variables input that carries the key, even as null, so the field is left out of the request when nil.
+# @genqlient(for: "ArtifactInput.fileCompression", omitempty: true)
 mutation AddReleasesProgrammatic(
 	$releaseInputsProg: [ReleaseInputProg!]!) {addReleasesProgrammatic(releases:$releaseInputsProg) {
 	uuid
@@ -244,7 +254,11 @@ query AgentSessionInboxProgrammatic ($inboxRequest: AgentSessionInboxInput!) {
 			}
 
 # from rearm-cli agent.go
-mutation SessionAddArtifact($addArtifact: SessionAddArtifactInput!) {
+# A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+# variables input that carries the key, even as null, so the field is left out of the request when nil.
+# @genqlient(for: "ArtifactInput.fileCompression", omitempty: true)
+mutation SessionAddArtifact(
+	$addArtifact: SessionAddArtifactInput!) {
 				sessionAddArtifactProgrammatic(addArtifact: $addArtifact) {
 					uuid
 					status
@@ -278,6 +292,16 @@ mutation ApproveReleaseProgrammatic($releaseApprovals: ReleaseApprovalProgrammat
 
 # from rearm-cli delSecrets.go
 query DeliverableDownloadSecrets ($instanceUuid: ID, $instanceUri: String, $deliverableDigest: String!, $namespace: String) {
+				deliverableDownloadSecrets(instanceUuid: $instanceUuid, instanceUri: $instanceUri, deliverableDigest: $deliverableDigest, namespace: $namespace) {
+					login
+					password
+					type
+					registryHost
+				}
+			}
+
+# from rearm-cli delSecrets.go
+query DeliverableDownloadSecretsWithoutHost ($instanceUuid: ID, $instanceUri: String, $deliverableDigest: String!, $namespace: String) {
 				deliverableDownloadSecrets(instanceUuid: $instanceUuid, instanceUri: $instanceUri, deliverableDigest: $deliverableDigest, namespace: $namespace) {
 					login
 					password
@@ -526,7 +550,11 @@ mutation UpsertPullRequestProgrammatic($input: PullRequestUpsertProgrammaticInpu
 			}
 
 # from rearm-cli root.go
-mutation AddOutboundDeliverablesProgrammatic($addODeliverableInput: AddODeliverableInput!) {addOutboundDeliverablesProgrammatic(deliverables:$addODeliverableInput) {
+# A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+# variables input that carries the key, even as null, so the field is left out of the request when nil.
+# @genqlient(for: "ArtifactInput.fileCompression", omitempty: true)
+mutation AddOutboundDeliverablesProgrammatic(
+	$addODeliverableInput: AddODeliverableInput!) {addOutboundDeliverablesProgrammatic(deliverables:$addODeliverableInput) {
 	uuid
 	createdType
 	lastUpdatedBy
@@ -547,7 +575,11 @@ mutation AddOutboundDeliverablesProgrammatic($addODeliverableInput: AddODelivera
 }}
 
 # from rearm-cli root.go
-mutation CreateComponentInPerspectiveProgrammatic ($CreateComponentInput: CreateComponentInput!, $perspectiveUuid: ID!) {
+# A server without the component kind input does not declare CreateComponentInput.kind and refuses a
+# variables input that carries the key, even as null, so the field is left out of the request when nil.
+# @genqlient(for: "CreateComponentInput.kind", omitempty: true)
+mutation CreateComponentInPerspectiveProgrammatic (
+	$CreateComponentInput: CreateComponentInput!, $perspectiveUuid: ID!) {
 					createComponentInPerspectiveProgrammatic(component:$CreateComponentInput, perspectiveUuid:$perspectiveUuid) {
 	uuid
 	name
@@ -566,7 +598,11 @@ mutation CreateComponentInPerspectiveProgrammatic ($CreateComponentInput: Create
 				}
 
 # from rearm-cli root.go
-mutation CreateComponentProgrammatic ($CreateComponentInput: CreateComponentInput!) {
+# A server without the component kind input does not declare CreateComponentInput.kind and refuses a
+# variables input that carries the key, even as null, so the field is left out of the request when nil.
+# @genqlient(for: "CreateComponentInput.kind", omitempty: true)
+mutation CreateComponentProgrammatic (
+	$CreateComponentInput: CreateComponentInput!) {
 					createComponentProgrammatic(component:$CreateComponentInput) {
 	uuid
 	name
@@ -585,7 +621,11 @@ mutation CreateComponentProgrammatic ($CreateComponentInput: CreateComponentInpu
 				}
 
 # from rearm-cli root.go
-mutation GetNewVersionProgrammatic ($GetNewVersionInput: GetNewVersionInput!) {
+# A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+# variables input that carries the key, even as null, so the field is left out of the request when nil.
+# @genqlient(for: "ArtifactInput.fileCompression", omitempty: true)
+mutation GetNewVersionProgrammatic (
+	$GetNewVersionInput: GetNewVersionInput!) {
 				getNewVersionProgrammatic(newVersionInput:$GetNewVersionInput) {
 					version
 					dockerTagSafeVersion
@@ -595,7 +635,11 @@ mutation GetNewVersionProgrammatic ($GetNewVersionInput: GetNewVersionInput!) {
 			}
 
 # from rearm-cli root.go
-mutation GetNewVersionProgrammaticWithLifecycle ($GetNewVersionInput: GetNewVersionInput!) {
+# A server without upload compression does not declare ArtifactInput.fileCompression and refuses a
+# variables input that carries the key, even as null, so the field is left out of the request when nil.
+# @genqlient(for: "ArtifactInput.fileCompression", omitempty: true)
+mutation GetNewVersionProgrammaticWithLifecycle (
+	$GetNewVersionInput: GetNewVersionInput!) {
 				getNewVersionProgrammatic(newVersionInput:$GetNewVersionInput) {
 					version
 					dockerTagSafeVersion
