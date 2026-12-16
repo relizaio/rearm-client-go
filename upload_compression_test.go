@@ -170,8 +170,9 @@ func (s *uploadServer) schemaCount() int {
 	return s.schemaCalls
 }
 
-// supportingSchema is the checked-in programmatic schema with the field and the enum added, as a
-// server that unpacks compressed uploads publishes it.
+// supportingSchema is the checked-in programmatic schema. Since its whole refresh (task TPF-392) it declares the
+// field and the enum as a server that unpacks compressed uploads publishes them; the tests take the field or GZIP
+// out of it for a server without them.
 func supportingSchema(t *testing.T) string {
 	t.Helper()
 	sdl, err := os.ReadFile("schema/programmatic.graphqls")
@@ -179,20 +180,13 @@ func supportingSchema(t *testing.T) string {
 		t.Fatal(err)
 	}
 	s := string(sdl)
-	const head = "input ArtifactInput {\n"
-	if !strings.Contains(s, head) {
-		t.Fatal("input ArtifactInput not found in the schema copy")
+	for _, want := range []string{"input ArtifactInput {\n", "  fileCompression: UploadCompression\n",
+		"enum UploadCompression {\n  NONE\n  GZIP\n}"} {
+		if strings.Count(s, want) != 1 {
+			t.Fatalf("the schema copy holds %q %d times, want once", want, strings.Count(s, want))
+		}
 	}
-	// A schema copy refreshed from a backend that already serves the field and
-	// the enum is the supporting schema as it is; adding them again would make
-	// a schema that does not parse.
-	const field = "  fileCompression: UploadCompression\n"
-	const enum = "enum UploadCompression {\n  NONE\n  GZIP\n}"
-	if strings.Contains(s, field) && strings.Contains(s, enum) {
-		return s
-	}
-	s = strings.Replace(s, head, head+field, 1)
-	return s + "\n" + enum + "\n"
+	return s
 }
 
 func serveText(status int, contentType, body string) func(w http.ResponseWriter, r *http.Request) {

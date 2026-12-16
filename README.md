@@ -102,6 +102,14 @@ reach). Refresh it whole from a server running the version you target, then rege
 do not hand-edit it. A copy spliced by hand drifts: fields the server added go missing, and
 typed callers cannot reach them. Operations live in `operations/*.graphql`.
 
+As checked in, the copy is a whole bundle. A refresh can bring input fields that older servers
+do not declare (`ArtifactInput.fileCompression`, `CreateComponentInput.kind` and
+`ReleaseInputProg.displayedVersion` so far): a typed caller would send such a field as null and a
+server without it refuses the request, so give each `omitempty` with a `for` directive in every
+operation that reaches its input type, and change the tests that pin the copy. Put an operation's
+first variable on its own line when it carries such a directive: genqlient reads a directive on the
+line before a variable as one for that variable, and refuses `for` there.
+
 Without a running server, the same bundle can be dumped offline from a rearm-saas checkout (the
 `buildBundle` that `/api/programmatic/schema` serves), then regenerated as above:
 
@@ -130,6 +138,10 @@ Errors from the server come back as `rearm.GraphQLErrors`; a missing entity is `
 An HTTP error status without GraphQL errors (an ingress page, a JSON body such as the backend's 413)
 is a `*rearm.StatusError` (match it with `errors.As`): its `StatusCode`, the start of a non-JSON
 `Body`, and `RequestBytes`, the size of the request body that was sent.
+
+`DeliverableDownloadSecrets` selects `registryHost`, the registry host the server names for the
+credentials it answers. A server that does not have the field refuses the whole operation;
+`DeliverableDownloadSecretsWithoutHost` is the same operation without it, for such servers.
 
 ### Import summaries
 

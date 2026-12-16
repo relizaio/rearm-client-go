@@ -230,7 +230,7 @@ type Query {
   getInstanceRevisionCycloneDxExportProg(instanceUuid: ID, instanceUri: String, revision: Int!, namespace: String, stateType: InstanceStateType): String
   isInstanceHasSealedSecretCert(instanceUuid: ID, instanceUri: String): Boolean
   getInstancePropSecrets(instanceUuid: ID, instanceUri: String, namespace: String!, revision: Int!, properties: [String], secrets: [String], product: ID, productSpecificProps: Boolean): PropSecrets
-  deliverableDownloadSecrets(instanceUuid: ID, instanceUri: String, deliverableDigest: String!, namespace: String, releaseNs: String): ComponentAuthentication
+  deliverableDownloadSecrets(instanceUuid: ID, instanceUri: String, deliverableDigest: String!, namespace: String, releaseNs: String): DeliverableDownloadSecrets
   listInstanceProductFeatureSets(instanceUuid: ID, instanceUri: String, namespace: String): [InstanceProductFeatureSets!]!
   """
   Programmatic poll endpoint for an agent's session -- returns
@@ -315,6 +315,13 @@ roles: the roles this agent can take, each a role name on the board
   sessionUuid: ID!
   boardUuid: ID
   roles: [String!]): AgentTaskAssignment
+  """
+  Queued tasks the calling session's roles would be offered but for the same-agent rule (task TPF-390). Read-only; at most 20, oldest queued first.
+  """
+  agentTasksBarredProgrammatic(
+  sessionUuid: ID!
+  boardUuid: ID
+  roles: [String!]): [AgentTaskBarredNotice!]!
   """
   Agent-key auth: read one task.
   """
@@ -927,6 +934,13 @@ The session is required and must belong to the calling key's agent: the LOCK_REL
   sessionUuid: ID!
   role: String!
   reason: String!): AgentTask
+  """
+  Allow the agent of the last sign-off to take the task's role again (task TPF-390). Coordinator seat only.
+  """
+  agentTaskAllowSameAgentProgrammatic(
+  taskUuid: ID!
+  sessionUuid: ID!
+  reason: String!): AgentTask!
   """
   roles: the roles this agent declared on agentTaskNextProgrammatic, if any. A task for any
   other role is refused, and on a STRICT board priority is enforced among these roles only.
@@ -1688,6 +1702,8 @@ type TeaPublishPreview {
   profiles: [String!]!
   "The effective publishing switch of the profile the release resolves to; null when the release is unknown"
   publishing: TeaPublishing
+  "The BOM files a publish would leave out of the aggregated SBOM, the release's and those of its closure of the same organization, with whether each is published as a raw file; computed only when selected (task TPF-322)"
+  leftOutOfAggregate: [TeaAggregateLeftOut!]!
   "The releases a publish would publish that have no SBOM for some SBOM profile names: the release first, then the cascade's children in cascade order; computed only when selected (task TPF-257)"
   withoutSbom: [TeaReleaseWithoutSbom!]!
 }
@@ -2125,10 +2141,17 @@ type PropSecrets {
   secrets: [KeyValue]
 }
 
-type ComponentAuthentication {
+"""
+The answer of deliverableDownloadSecrets. login and password are sealed for the cluster of the
+calling instance; type is NOCREDS, CREDS or ECR. registryHost is the host, with the port when the
+address names one, in lower case, of the address of the deliverable these credentials were resolved
+from. It is null when the answer carries no credentials and when that address names no host.
+"""
+type DeliverableDownloadSecrets {
   login: String
   password: String
   type: String
+  registryHost: String
 }
 
 type InstanceProductFeatureSets {
@@ -2712,6 +2735,22 @@ type AgentTaskAssignment {
   hopBudgetMicros: Long
 }
 
+"""
+A queued task the polling session's roles would be offered but for the same-agent rule (task TPF-390). No title, agent, session or worker text.
+"""
+type AgentTaskBarredNotice {
+  task: ID!
+  key: String
+  board: ID!
+  role: String!
+  roleUuid: ID
+  reason: AgentTaskBarReason!
+  lastSignOffRole: String
+  lastSignOffAt: DateTime
+  queuedSince: DateTime
+  message: String!
+}
+
 type AgentTask {
   uuid: ID
   org: ID
@@ -2890,6 +2929,14 @@ type AgentTask {
   Agents tab does).
   """
   stale: [BoardAgentStaleMark]
+  """
+  Why this QUEUED task is not being taken, when the board can tell (task TPF-390); null otherwise.
+  """
+  notTaken: AgentTaskNotTaken
+  """
+  The same-agent allowance while it stands (task TPF-390); null otherwise, and null for a blind reader.
+  """
+  sameAgentAllowance: AgentTaskSameAgentAllowance
   signOffs: [AgentTaskSignOff]
   returns: [AgentTaskReturn]
   """
@@ -3173,6 +3220,11 @@ enum SpecificationType {
   Threat model: the assets, trust boundaries and threats the system is designed against, and their mitigations.
   """
   THREAT_MODEL
+  """
+  System model: the system a threat model is made for -- its components, actors, zones, trust
+  boundaries, data flows and use cases.
+  """
+  SYSTEM_MODEL
   """
   One review round of one task. Task-scoped: one component per board target holds every task's rounds.
   """
@@ -4143,6 +4195,11 @@ input CreateComponentInput {
   that release's export. An identical file is answered with the stored row, unchanged.
   """
   supplierName: String
+  """
+  The component's kind; GENERIC when omitted. DOCUMENT can be chosen only here. BOARD_DOCUMENT is
+  refused: boards set it.
+  """
+  kind: ComponentKind
 }
 
 input AddArtifactInput {
@@ -4234,11 +4291,19 @@ type Instance {
   deploymentFailures: [InstanceDeploymentFailure]
   deploymentHealth: DeploymentHealth
   agentData: String
+  "The senders of agent data of this instance as it is now (also when an earlier revision was asked for), latest first. Empty for a cluster"
+  senders: [InstanceSender!]
+  "The latest lastSeen of the senders. Null when there is none"
+  lastSeen: DateTime
   productPlans: [InstanceProductMapPlan]
   productActuals: [InstanceProductMapActual]
   createdType: ProgrammaticType
   lastUpdatedBy: ID
   createdDate: DateTime
+  "The findings document of what the instance runs, state and totals only. Describes the instance as it is now, also when the query asked for an earlier revision"
+  metricsActual: InstanceMetricsSummary
+  "The findings document of what the instance's plan targets, state and totals only. Describes the instance as it is now, also when the query asked for an earlier revision"
+  metricsPlan: InstanceMetricsSummary
 }
 
 type Branch {
@@ -5949,6 +6014,22 @@ enum TeaPublishing {
 }
 
 """
+A BOM file a publish of the release leaves out of the aggregated SBOM (task TPF-322).
+"""
+type TeaAggregateLeftOut {
+  release: ID!
+  componentName: String
+  version: String
+  artifact: ID!
+  displayIdentifier: String
+  specVersion: SpecVersion
+  reason: TeaAggregateLeftOutReason!
+  "The SBOM profile names whose aggregate leaves it out, in profile order"
+  profiles: [String!]!
+  rawFile: TeaLeftOutRawFile!
+}
+
+"""
 A release a publish of this release would publish that has no SBOM for some SBOM profile names (task TPF-257).
 """
 type TeaReleaseWithoutSbom {
@@ -7581,6 +7662,10 @@ type AgentTaskResolvedPrerequisite {
   lifecycle: ReleaseLifecycleEnum
 }
 
+enum AgentTaskBarReason {
+  SAME_AGENT_AS_LAST_SIGNOFF
+}
+
 """
 What a task is for (task RD4-12).
 """
@@ -7933,6 +8018,46 @@ type BoardAgentStaleMark {
 }
 
 """
+Why a queued task is not being taken, when the board can tell (task TPF-390). It names no agent and no session.
+"""
+type AgentTaskNotTaken {
+  reason: AgentTaskNotTakenReason!
+  role: String!
+  queuedSince: DateTime
+  """
+  The role requires a distinct agent and the agent of the last sign-off has no allowance.
+  """
+  barStands: Boolean!
+  lastSignOffRole: String
+  lastSignOffAt: DateTime
+  """
+  When the coordinator was last alerted about the task (same-agent rule).
+  """
+  alertedAt: DateTime
+  message: String!
+}
+
+"""
+The decision that the agent of the task's last sign-off may take the task's role again, past the same-agent
+rule (task TPF-390): one task, one role, one agent, one sign-off.
+"""
+type AgentTaskSameAgentAllowance {
+  role: String
+  roleUuid: ID
+  """
+  The agent the rule barred.
+  """
+  agent: ID
+  """
+  The sign-off the allowance is against.
+  """
+  againstSignedOffAt: DateTime
+  grantedBy: AgentActor
+  grantedAt: DateTime
+  reason: String
+}
+
+"""
 Append-only per-hop sign-off stored in ReARM; promptVersion pins the served prompt the agent assumed.
 """
 type AgentTaskSignOff {
@@ -7993,6 +8118,10 @@ type AgentTaskSignOff {
   True when the hop said the design fits one coder pass (sign-off noSplit, task TPF-152); null otherwise.
   """
   noSplit: Boolean
+  """
+  The same-agent allowance this hop was made under (task TPF-390); null otherwise, and null for a blind reader.
+  """
+  sameAgentAllowance: AgentTaskSameAgentAllowance
 }
 
 type AgentTaskReturn {
@@ -9011,6 +9140,14 @@ enum ComponentKind {
   A board's document series. Boards set it; a component update cannot change a kind to or from it.
   """
   BOARD_DOCUMENT
+  """
+  A component that holds documents (a system model, a threat model). The artifacts of its releases
+  are not scanned. A release of it that pins no other release answers dtrackFetchStatus
+  NOT_APPLICABLE in Release.metrics and is left out of product rollups; one that pins releases
+  carries their findings like any release. Chosen when the component or product is created; a
+  component update cannot change a kind to or from it.
+  """
+  DOCUMENT
 }
 
 enum VersionType {
@@ -9171,6 +9308,12 @@ Null means NOT DECLARED, which is a fact in its own right rather than an unknown
   normally precedes eos.
   """
   deviceSupportWindow: DeviceSupportWindow
+}
+
+type ComponentAuthentication {
+  login: String
+  password: String
+  type: String
 }
 
 """
@@ -9419,6 +9562,10 @@ type DeployedRelease {
   isInError: Boolean
   partOf: String
   releaseDetails: Release
+  "The ids of the senders whose stored agent data holds this row's image in its namespace. Empty when none is found; null on rows that are not deployed data (target releases)"
+  senders: [String!]
+  "The group of this deployed row, by the rule the instance's actual findings document uses. For an earlier revision: that revision's rows against today's products. Null on rows that are not deployed data (target releases), when the instance's plan is over the size limit of the classification, and when the request has spent its budget for matching dependency patterns"
+  group: DeployedReleaseGroup
 }
 
 type UnmatchedImage {
@@ -9429,6 +9576,8 @@ type UnmatchedImage {
   lastSeen: DateTime
   state: ServiceState
   replicas: [DeployedReplica]
+  "The ids of the senders whose stored agent data holds this row's image in its namespace. Empty when none is found; null on rows that are not deployed data (target releases)"
+  senders: [String!]
 }
 
 type InstanceDeploymentFailure {
@@ -9455,6 +9604,14 @@ enum DeploymentHealth {
   FAILING
 }
 
+"A sender of agent data of an instance and when it last reported. A sender reports when what runs in its namespace changes, so an old date does not by itself mean the sender stopped"
+type InstanceSender {
+  senderId: String!
+  "Null when the sender's stored date cannot be read"
+  lastSeen: DateTime
+  lastSeenSource: InstanceSenderLastSeenSource!
+}
+
 type InstanceProductMapPlan {
   featureSet: ID
   featureSetDetails: Branch
@@ -9475,6 +9632,15 @@ type InstanceProductMapActual {
   namespace: String
   identifier: String
   notMatchingSince: DateTime
+}
+
+"The state and totals of one findings document of an instance or cluster"
+type InstanceMetricsSummary {
+  state: InstanceMetricsState!
+  "0 while NOT_COMPUTED; plus one with every stored document"
+  revision: Int!
+  "The counts of the stored document. The three detail lists are always empty here; read them with Query.instanceMetricsDocument. Null while NOT_COMPUTED"
+  totals: DependencyTrackMetrics
 }
 
 enum BranchType {
@@ -10284,6 +10450,48 @@ type TeaPublishedEntry {
   sbomProfileRevision: Int
 }
 
+enum SpecVersion {
+  CYCLONEDX_1_0
+  CYCLONEDX_1_1
+  CYCLONEDX_1_2
+  CYCLONEDX_1_3
+  CYCLONEDX_1_4
+  CYCLONEDX_1_5
+  CYCLONEDX_1_6
+  CYCLONEDX_1_7
+  CYCLONEDX_2_0
+  SPDX_2_0
+  SPDX_2_1
+  SPDX_2_2
+  SPDX_2_3
+  SPDX_3_0
+  SARIF_2_0
+  SARIF_2_1
+  OPENVEX_0_2
+  CSAF_2_0
+  CSAF_2_1
+}
+
+"""
+Why a BOM file is not part of an aggregated SBOM (task TPF-322).
+"""
+enum TeaAggregateLeftOutReason {
+  "The SBOM merge does not read the file's spec version"
+  SPEC_VERSION_NOT_MERGED
+}
+
+"""
+Whether a BOM file left out of the aggregate is published as a raw file (task TPF-322).
+"""
+enum TeaLeftOutRawFile {
+  "A raw file of its release's publication, when this publish publishes that release"
+  RAW_FILE
+  "This publish publishes its release, without this file"
+  NOT_PUBLISHED
+  "This publish does not publish its release"
+  RELEASE_NOT_IN_THIS_PUBLISH
+}
+
 enum PerspectiveType {
   PERSPECTIVE
   PRODUCT
@@ -10752,28 +10960,6 @@ enum ArtifactType {
 enum BomFormat {
   CYCLONEDX
   SPDX
-}
-
-enum SpecVersion {
-  CYCLONEDX_1_0
-  CYCLONEDX_1_1
-  CYCLONEDX_1_2
-  CYCLONEDX_1_3
-  CYCLONEDX_1_4
-  CYCLONEDX_1_5
-  CYCLONEDX_1_6
-  CYCLONEDX_1_7
-  CYCLONEDX_2_0
-  SPDX_2_0
-  SPDX_2_1
-  SPDX_2_2
-  SPDX_2_3
-  SPDX_3_0
-  SARIF_2_0
-  SARIF_2_1
-  OPENVEX_0_2
-  CSAF_2_0
-  CSAF_2_1
 }
 
 enum SerializationFormat {
@@ -11645,6 +11831,20 @@ type AgentTaskHoldLink {
 }
 
 """
+Why a queued task is not being taken (task TPF-390).
+"""
+enum AgentTaskNotTakenReason {
+  """
+  The only active seat of the role belongs to the agent the same-agent rule bars from the task.
+  """
+  SAME_AGENT_BARRED
+  """
+  No seat of the role has polled the board lately.
+  """
+  NO_ACTIVE_SEAT
+}
+
+"""
 One document a sign-off reviewed.
 """
 type AgentTaskReviewedPrerequisite {
@@ -11838,6 +12038,10 @@ enum AgentStatusTrigger {
   The coordinator refused an answer marked no change, so it is reviewed as a change (task TPF-171); the task may still wait on the coordinator after it.
   """
   ANSWER_REFUSED
+  """
+  The coordinator seat or a person allowed the agent of the last sign-off to take the queued task's role again (task TPF-390).
+  """
+  ALLOW_SAME_AGENT
 }
 
 """
@@ -12347,6 +12551,7 @@ enum ServiceState {
   COMPLETED
   CRASHLOOPBACKOFF
   ERROR
+  ERRIMAGEPULL
   IMAGEPULLBACKOFF
   OOMKILLED
   PENDING
@@ -12363,6 +12568,31 @@ enum ServiceState {
 type DeployedReplica {
   id: String
   state: ServiceState
+}
+
+"Which group of the Deployed tab a deployed row belongs to"
+enum DeployedReleaseGroup {
+  "Requested for its namespace, or in a namespace without a product plan"
+  COMPONENT_RELEASES
+  "A release known to ReARM, in a namespace with a product plan, that belongs to none of its products and is not of a component with an individual target release there"
+  OUTSIDE_REQUESTED_PRODUCTS
+}
+
+"Where the lastSeen of an instance sender comes from"
+enum InstanceSenderLastSeenSource {
+  "The server time at which a report of this sender last arrived, whether it changed anything or not. Written at most once a minute"
+  REPORT
+  "No report is recorded for this sender: the time, by the sender's own clock, of its last report that changed the deployed set"
+  AGENT_DATA
+}
+
+enum InstanceMetricsState {
+  "No document has been computed yet. Not the same as nothing found"
+  NOT_COMPUTED
+  "A document is stored and a newer compute is pending; the totals are the last computed ones"
+  STALE
+  "The stored document answers the newest request. Zero counts mean nothing was found"
+  CURRENT
 }
 
 enum FallbackToBase {
@@ -13038,6 +13268,8 @@ type FindingSourceDto {
   variant: ID
   analysisState: AnalysisState
   analysisDate: DateTime
+  "The instance on which the finding was observed; null in every document of a release or an artifact."
+  instance: ID
   releaseDetails: Release
   artifactDetails: Artifact
 }
