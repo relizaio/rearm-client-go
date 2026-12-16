@@ -44,6 +44,7 @@ type Client struct {
 	http      *http.Client
 	transport *authTransport
 	root      string
+	upload    *uploadState
 }
 
 // NewGraphQLClient exposes the underlying constructor for advanced callers.
@@ -61,6 +62,9 @@ type options struct {
 	noExchange bool
 	store      SessionStore
 	tokenStore TokenStore
+	// uploadCompression and uploadObserver steer UploadMultipart (upload_compression.go)
+	uploadCompression uploadCompressionMode
+	uploadObserver    func(UploadReport)
 }
 
 // WithHTTPClient sets the underlying HTTP client (timeouts, proxies, TLS).
@@ -110,7 +114,7 @@ func New(baseURL, apiKeyID, apiKey string, opts ...Option) (*Client, error) {
 	if o.legacy {
 		endpoint = root + LegacyPath
 	}
-	return &Client{Client: graphql.NewClient(endpoint, hc), endpoint: endpoint, http: hc, transport: t, root: root}, nil
+	return &Client{Client: graphql.NewClient(endpoint, hc), endpoint: endpoint, http: hc, transport: t, root: root, upload: newUploadState(o)}, nil
 }
 
 // Endpoint is the GraphQL URL the client talks to.

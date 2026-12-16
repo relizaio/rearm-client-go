@@ -102,6 +102,16 @@ reach). Refresh it whole from a server running the version you target, then rege
 do not hand-edit it. A copy spliced by hand drifts: fields the server added go missing, and
 typed callers cannot reach them. Operations live in `operations/*.graphql`.
 
+Without a running server, the same bundle can be dumped offline from a rearm-saas checkout (the
+`buildBundle` that `/api/programmatic/schema` serves), then regenerated as above:
+
+```
+cd backend && mvn -o test -Dtest=DumpProgrammaticSchemaTest -DdumpTo=/path/to/rearm-client-go/schema/programmatic.graphqls
+```
+
+Name the rearm-saas commit in the commit message, and check the diff removes no type, field,
+argument or enum value.
+
 ## The full programmatic surface
 
 `operations/cli.graphql` carries every operation the ReARM CLI sends (releases, artifacts, agent
@@ -121,6 +131,29 @@ An HTTP error status without GraphQL errors (an ingress page, a JSON body such a
 is a `*rearm.StatusError` (match it with `errors.As`): its `StatusCode`, the start of a non-JSON
 `Body`, and `RequestBytes`, the size of the request body that was sent.
 
+### Import summaries
+
+The summary of an uploaded VEX or SAFETY_CONTEXT artifact has different fields on different server
+generations, and selecting a field a server lacks fails the whole upload. So the import operation is
+built in Go per server (`import_summary.go`) instead of living in `operations/*.graphql`:
+`ProbeImportSummary` sends `ImportSummaryProbe_Operation`, an introspection of one type per request
+(no file): `ImportSummary` first, then `VexImportSummary` only when the first is absent or lacks a
+required field. One `__type` per request is needed because servers keep graphql-java's good-faith
+introspection limit, which refuses a request that selects `__type` or `__Type.fields` more than once.
+`ParseImportSummaryType` turns one answer into an `ImportSupport` (the artifact field to read and the
+subset of `ImportSummaryFields` it serves; a type without all of `ImportSummaryRequired` is not used,
+and a type the server does not have reads as not supported). Every error is returned, except an
+answer whose errors are all classified `IntrospectionDisabled`, which reads as not supported; a probe
+answer of the wrong shape is an error matching `ErrImportProbeMalformed`.
+`GraphQLError.Classification()` returns an error's `extensions.classification` as an
+`ErrorClassification`, to compare with `ClassificationBadFaithIntrospection`,
+`ClassificationIntrospectionDisabled` or `ClassificationValidationError`.
+`AddArtifactWithImportsOperation(ImportSelection{Support: s, Deliverables: d})` builds the
+`addArtifactProgrammatic` mutation that also reads each stored artifact's type, display identifier,
+tags and summary on the release and, with `Deliverables`, on its inbound and outbound deliverables.
+It takes the same variables as `AddArtifactProgrammatic_Operation` and never selects source code
+entries, whose import result the server does not return.
+
 ### Files
 
 Mutations whose variables carry files (artifacts on releases, deliverables, source code entries or
@@ -132,6 +165,41 @@ data, err := rearm.UploadMultipart(ctx, client, "AddArtifactProgrammatic", rearm
 ```
 
 `rearm.DownloadArtifact` streams an artifact's bytes (processed or raw, by version).
+
+#### Compressed uploads
+
+`UploadMultipart` sends a large text file as one gzip stream inside its part, and the server
+unpacks it before anything reads it, so the stored file and its digests are those of the original.
+A file goes compressed when all of these hold:
+
+- it is bound to the `file` of an object of the variables (a path ending in `.file`), and no other
+  file of the request is bound to that object;
+- the last extension of its name, in any case, is one of `csv htm html json jsonl log md ndjson
+  rdf sarif spdx svg tsv txt xml yaml yml` (`bom.cdx.json` is `json`; `sbom.json.gz` and a name
+  without an extension go as they are);
+- its `Content` is an `io.ReadSeeker` and holds at least `rearm.UploadCompressionThreshold`
+  (102,400) bytes;
+- the server supports it: the client reads the public schema (`GET /api/programmatic/schema`,
+  no credential) once per `Client`, when the first such file comes, and looks for
+  `ArtifactInput.fileCompression`; any other answer means the files go as they are;
+- the gzip stream is smaller than the file.
+
+Such a file's object gets `"fileCompression":"GZIP"` in the variables; a request without a
+compressed file is built exactly as before. If a server answers the marker with a validation error
+naming the field (an older server behind a newer schema), the request is sent once more with every
+file as it is, and that client stops compressing. The server applies its upload limit to the
+unpacked size too; its refusals are `*rearm.StatusError` values whose `Code` and `Message` carry
+the JSON body (`UNPACKED_SIZE_LIMIT`, `INVALID_GZIP`, `MISPLACED_MARKER`, `CALLER_NOT_VERIFIED`).
+
+```go
+client, err := rearm.New(url, keyID, key,
+    rearm.WithoutUploadCompression(), // send every file as it is, and never read the schema
+    rearm.WithUploadObserver(func(r rearm.UploadReport) {
+        for _, f := range r.Files { // called before each request is sent
+            log.Printf("%s: %d -> %d bytes (%s)", f.Filename, f.OriginalBytes, f.SentBytes, f.Outcome)
+        }
+    }))
+```
 
 ## Browser-login sessions
 

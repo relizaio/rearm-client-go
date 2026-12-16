@@ -74,7 +74,7 @@ func NewWithSession(baseURL, refreshToken string, tokens SessionTokens, persist 
 	}
 	hc := &http.Client{Timeout: base.Timeout, Transport: t}
 	endpoint := root + ProgrammaticPath
-	return &Client{Client: NewGraphQLClient(endpoint, hc), endpoint: endpoint, http: hc, transport: t, root: root}, nil
+	return &Client{Client: NewGraphQLClient(endpoint, hc), endpoint: endpoint, http: hc, transport: t, root: root, upload: newUploadState(o)}, nil
 }
 
 func normalizeRoot(baseURL string) string {
