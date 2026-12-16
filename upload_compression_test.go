@@ -183,8 +183,16 @@ func supportingSchema(t *testing.T) string {
 	if !strings.Contains(s, head) {
 		t.Fatal("input ArtifactInput not found in the schema copy")
 	}
-	s = strings.Replace(s, head, head+"  fileCompression: UploadCompression\n", 1)
-	return s + "\nenum UploadCompression {\n  NONE\n  GZIP\n}\n"
+	// A schema copy refreshed from a backend that already serves the field and
+	// the enum is the supporting schema as it is; adding them again would make
+	// a schema that does not parse.
+	const field = "  fileCompression: UploadCompression\n"
+	const enum = "enum UploadCompression {\n  NONE\n  GZIP\n}"
+	if strings.Contains(s, field) && strings.Contains(s, enum) {
+		return s
+	}
+	s = strings.Replace(s, head, head+field, 1)
+	return s + "\n" + enum + "\n"
 }
 
 func serveText(status int, contentType, body string) func(w http.ResponseWriter, r *http.Request) {
