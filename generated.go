@@ -93620,11 +93620,39 @@ type ReleaseSbomExportProgrammaticResponse struct {
 	// of the two forms. Needs ARTIFACT_DOWNLOAD on the release; an unknown version is an error, never an
 	// empty document. JSON and CSV come back as text, EXCEL as base64. Writes the merged BOM to the cache
 	// on a miss and a download-log row, as the user export does.
+	// includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
+	// the component or by an SBOM rule) are left out of every media type, with their nested components; a
+	// JSON document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on an
+	// About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
+	// reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. TEA publications and
+	// FDA packages always leave them out; the VDR and the single-artifact download always list them.
 	ReleaseSbomExportProgrammatic *string `json:"releaseSbomExportProgrammatic"`
 }
 
 // GetReleaseSbomExportProgrammatic returns ReleaseSbomExportProgrammaticResponse.ReleaseSbomExportProgrammatic, and is useful for accessing the field via an interface.
 func (v *ReleaseSbomExportProgrammaticResponse) GetReleaseSbomExportProgrammatic() *string {
+	return v.ReleaseSbomExportProgrammatic
+}
+
+// ReleaseSbomExportProgrammaticWithDevResponse is returned by ReleaseSbomExportProgrammaticWithDev on success.
+type ReleaseSbomExportProgrammaticWithDevResponse struct {
+	// The merged release SBOM as the Export Release BOM dialog downloads it (releaseSbomExport), for an
+	// API key, an exchanged token or a CLI login (task SCORE-24). Name the release by release (uuid), or
+	// by componentId (uuid, or with an organization-scoped key the unique name) and version; exactly one
+	// of the two forms. Needs ARTIFACT_DOWNLOAD on the release; an unknown version is an error, never an
+	// empty document. JSON and CSV come back as text, EXCEL as base64. Writes the merged BOM to the cache
+	// on a miss and a download-log row, as the user export does.
+	// includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
+	// the component or by an SBOM rule) are left out of every media type, with their nested components; a
+	// JSON document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on an
+	// About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
+	// reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. TEA publications and
+	// FDA packages always leave them out; the VDR and the single-artifact download always list them.
+	ReleaseSbomExportProgrammatic *string `json:"releaseSbomExportProgrammatic"`
+}
+
+// GetReleaseSbomExportProgrammatic returns ReleaseSbomExportProgrammaticWithDevResponse.ReleaseSbomExportProgrammatic, and is useful for accessing the field via an interface.
+func (v *ReleaseSbomExportProgrammaticWithDevResponse) GetReleaseSbomExportProgrammatic() *string {
 	return v.ReleaseSbomExportProgrammatic
 }
 
@@ -93634,11 +93662,35 @@ type ReleaseSbomScoreProgrammaticResponse struct {
 	// SCORE-24). The release is named as for releaseSbomExportProgrammatic, behind the same checks; the
 	// other arguments are releaseSbomScore's. A failed score is one error with extensions.code
 	// SBOM_SCORE_ERROR and extensions.reason, as releaseSbomScore answers.
+	// includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
+	// the component or by an SBOM rule) are left out of every media type, with their nested components;
+	// the scored document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on
+	// an About sheet; a CSV has no place for it. TEA publications and FDA packages always leave them out;
+	// the VDR and the single-artifact download always list them.
 	ReleaseSbomScoreProgrammatic *string `json:"releaseSbomScoreProgrammatic"`
 }
 
 // GetReleaseSbomScoreProgrammatic returns ReleaseSbomScoreProgrammaticResponse.ReleaseSbomScoreProgrammatic, and is useful for accessing the field via an interface.
 func (v *ReleaseSbomScoreProgrammaticResponse) GetReleaseSbomScoreProgrammatic() *string {
+	return v.ReleaseSbomScoreProgrammatic
+}
+
+// ReleaseSbomScoreProgrammaticWithDevResponse is returned by ReleaseSbomScoreProgrammaticWithDev on success.
+type ReleaseSbomScoreProgrammaticWithDevResponse struct {
+	// Readiness score of the merged release BOM, as releaseSbomScore scores it for a signed-in user (task
+	// SCORE-24). The release is named as for releaseSbomExportProgrammatic, behind the same checks; the
+	// other arguments are releaseSbomScore's. A failed score is one error with extensions.code
+	// SBOM_SCORE_ERROR and extensions.reason, as releaseSbomScore answers.
+	// includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
+	// the component or by an SBOM rule) are left out of every media type, with their nested components;
+	// the scored document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on
+	// an About sheet; a CSV has no place for it. TEA publications and FDA packages always leave them out;
+	// the VDR and the single-artifact download always list them.
+	ReleaseSbomScoreProgrammatic *string `json:"releaseSbomScoreProgrammatic"`
+}
+
+// GetReleaseSbomScoreProgrammatic returns ReleaseSbomScoreProgrammaticWithDevResponse.ReleaseSbomScoreProgrammatic, and is useful for accessing the field via an interface.
+func (v *ReleaseSbomScoreProgrammaticWithDevResponse) GetReleaseSbomScoreProgrammatic() *string {
 	return v.ReleaseSbomScoreProgrammatic
 }
 
@@ -98347,6 +98399,78 @@ func (v *__ReleaseSbomExportProgrammaticInput) GetExcludeFileComponents() *bool 
 	return v.ExcludeFileComponents
 }
 
+// __ReleaseSbomExportProgrammaticWithDevInput is used internally by genqlient
+type __ReleaseSbomExportProgrammaticWithDevInput struct {
+	Release                        *string                 `json:"release"`
+	ComponentId                    *string                 `json:"componentId"`
+	Version                        *string                 `json:"version"`
+	TldOnly                        *bool                   `json:"tldOnly"`
+	IgnoreDev                      *bool                   `json:"ignoreDev"`
+	Structure                      *BomStructureType       `json:"structure"`
+	BelongsTo                      *ArtifactBelongsToEnum  `json:"belongsTo"`
+	MediaType                      *BomMediaType           `json:"mediaType"`
+	ExcludeCoverageTypes           []*ArtifactCoverageType `json:"excludeCoverageTypes"`
+	IncludeSupportMetadata         *bool                   `json:"includeSupportMetadata"`
+	IncludeInternalMetadata        *bool                   `json:"includeInternalMetadata"`
+	ExcludeFileComponents          *bool                   `json:"excludeFileComponents"`
+	IncludeDevClassifiedComponents *bool                   `json:"includeDevClassifiedComponents"`
+}
+
+// GetRelease returns __ReleaseSbomExportProgrammaticWithDevInput.Release, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetRelease() *string { return v.Release }
+
+// GetComponentId returns __ReleaseSbomExportProgrammaticWithDevInput.ComponentId, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetComponentId() *string { return v.ComponentId }
+
+// GetVersion returns __ReleaseSbomExportProgrammaticWithDevInput.Version, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetVersion() *string { return v.Version }
+
+// GetTldOnly returns __ReleaseSbomExportProgrammaticWithDevInput.TldOnly, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetTldOnly() *bool { return v.TldOnly }
+
+// GetIgnoreDev returns __ReleaseSbomExportProgrammaticWithDevInput.IgnoreDev, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetIgnoreDev() *bool { return v.IgnoreDev }
+
+// GetStructure returns __ReleaseSbomExportProgrammaticWithDevInput.Structure, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetStructure() *BomStructureType {
+	return v.Structure
+}
+
+// GetBelongsTo returns __ReleaseSbomExportProgrammaticWithDevInput.BelongsTo, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetBelongsTo() *ArtifactBelongsToEnum {
+	return v.BelongsTo
+}
+
+// GetMediaType returns __ReleaseSbomExportProgrammaticWithDevInput.MediaType, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetMediaType() *BomMediaType {
+	return v.MediaType
+}
+
+// GetExcludeCoverageTypes returns __ReleaseSbomExportProgrammaticWithDevInput.ExcludeCoverageTypes, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetExcludeCoverageTypes() []*ArtifactCoverageType {
+	return v.ExcludeCoverageTypes
+}
+
+// GetIncludeSupportMetadata returns __ReleaseSbomExportProgrammaticWithDevInput.IncludeSupportMetadata, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetIncludeSupportMetadata() *bool {
+	return v.IncludeSupportMetadata
+}
+
+// GetIncludeInternalMetadata returns __ReleaseSbomExportProgrammaticWithDevInput.IncludeInternalMetadata, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetIncludeInternalMetadata() *bool {
+	return v.IncludeInternalMetadata
+}
+
+// GetExcludeFileComponents returns __ReleaseSbomExportProgrammaticWithDevInput.ExcludeFileComponents, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetExcludeFileComponents() *bool {
+	return v.ExcludeFileComponents
+}
+
+// GetIncludeDevClassifiedComponents returns __ReleaseSbomExportProgrammaticWithDevInput.IncludeDevClassifiedComponents, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomExportProgrammaticWithDevInput) GetIncludeDevClassifiedComponents() *bool {
+	return v.IncludeDevClassifiedComponents
+}
+
 // __ReleaseSbomScoreProgrammaticInput is used internally by genqlient
 type __ReleaseSbomScoreProgrammaticInput struct {
 	Release                 *string                 `json:"release"`
@@ -98408,6 +98532,76 @@ func (v *__ReleaseSbomScoreProgrammaticInput) GetExcludeFileComponents() *bool {
 
 // GetProfiles returns __ReleaseSbomScoreProgrammaticInput.Profiles, and is useful for accessing the field via an interface.
 func (v *__ReleaseSbomScoreProgrammaticInput) GetProfiles() []string { return v.Profiles }
+
+// __ReleaseSbomScoreProgrammaticWithDevInput is used internally by genqlient
+type __ReleaseSbomScoreProgrammaticWithDevInput struct {
+	Release                        *string                 `json:"release"`
+	ComponentId                    *string                 `json:"componentId"`
+	Version                        *string                 `json:"version"`
+	TldOnly                        *bool                   `json:"tldOnly"`
+	IgnoreDev                      *bool                   `json:"ignoreDev"`
+	Structure                      *BomStructureType       `json:"structure"`
+	BelongsTo                      *ArtifactBelongsToEnum  `json:"belongsTo"`
+	ExcludeCoverageTypes           []*ArtifactCoverageType `json:"excludeCoverageTypes"`
+	IncludeSupportMetadata         *bool                   `json:"includeSupportMetadata"`
+	IncludeInternalMetadata        *bool                   `json:"includeInternalMetadata"`
+	ExcludeFileComponents          *bool                   `json:"excludeFileComponents"`
+	IncludeDevClassifiedComponents *bool                   `json:"includeDevClassifiedComponents"`
+	Profiles                       []string                `json:"profiles"`
+}
+
+// GetRelease returns __ReleaseSbomScoreProgrammaticWithDevInput.Release, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetRelease() *string { return v.Release }
+
+// GetComponentId returns __ReleaseSbomScoreProgrammaticWithDevInput.ComponentId, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetComponentId() *string { return v.ComponentId }
+
+// GetVersion returns __ReleaseSbomScoreProgrammaticWithDevInput.Version, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetVersion() *string { return v.Version }
+
+// GetTldOnly returns __ReleaseSbomScoreProgrammaticWithDevInput.TldOnly, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetTldOnly() *bool { return v.TldOnly }
+
+// GetIgnoreDev returns __ReleaseSbomScoreProgrammaticWithDevInput.IgnoreDev, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetIgnoreDev() *bool { return v.IgnoreDev }
+
+// GetStructure returns __ReleaseSbomScoreProgrammaticWithDevInput.Structure, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetStructure() *BomStructureType {
+	return v.Structure
+}
+
+// GetBelongsTo returns __ReleaseSbomScoreProgrammaticWithDevInput.BelongsTo, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetBelongsTo() *ArtifactBelongsToEnum {
+	return v.BelongsTo
+}
+
+// GetExcludeCoverageTypes returns __ReleaseSbomScoreProgrammaticWithDevInput.ExcludeCoverageTypes, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetExcludeCoverageTypes() []*ArtifactCoverageType {
+	return v.ExcludeCoverageTypes
+}
+
+// GetIncludeSupportMetadata returns __ReleaseSbomScoreProgrammaticWithDevInput.IncludeSupportMetadata, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetIncludeSupportMetadata() *bool {
+	return v.IncludeSupportMetadata
+}
+
+// GetIncludeInternalMetadata returns __ReleaseSbomScoreProgrammaticWithDevInput.IncludeInternalMetadata, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetIncludeInternalMetadata() *bool {
+	return v.IncludeInternalMetadata
+}
+
+// GetExcludeFileComponents returns __ReleaseSbomScoreProgrammaticWithDevInput.ExcludeFileComponents, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetExcludeFileComponents() *bool {
+	return v.ExcludeFileComponents
+}
+
+// GetIncludeDevClassifiedComponents returns __ReleaseSbomScoreProgrammaticWithDevInput.IncludeDevClassifiedComponents, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetIncludeDevClassifiedComponents() *bool {
+	return v.IncludeDevClassifiedComponents
+}
+
+// GetProfiles returns __ReleaseSbomScoreProgrammaticWithDevInput.Profiles, and is useful for accessing the field via an interface.
+func (v *__ReleaseSbomScoreProgrammaticWithDevInput) GetProfiles() []string { return v.Profiles }
 
 // __ReleasecompletionfinalizerProgrammaticInput is used internally by genqlient
 type __ReleasecompletionfinalizerProgrammaticInput struct {
@@ -114242,6 +114436,65 @@ func ReleaseSbomExportProgrammatic(
 	return data_, err_
 }
 
+// The mutation executed by ReleaseSbomExportProgrammaticWithDev.
+const ReleaseSbomExportProgrammaticWithDev_Operation = `
+mutation ReleaseSbomExportProgrammaticWithDev ($release: ID, $componentId: ID, $version: String, $tldOnly: Boolean, $ignoreDev: Boolean, $structure: BomStructureType, $belongsTo: ArtifactBelongsToEnum, $mediaType: BomMediaType, $excludeCoverageTypes: [ArtifactCoverageType], $includeSupportMetadata: Boolean, $includeInternalMetadata: Boolean, $excludeFileComponents: Boolean, $includeDevClassifiedComponents: Boolean) {
+	releaseSbomExportProgrammatic(release: $release, componentId: $componentId, version: $version, tldOnly: $tldOnly, ignoreDev: $ignoreDev, structure: $structure, belongsTo: $belongsTo, mediaType: $mediaType, excludeCoverageTypes: $excludeCoverageTypes, includeSupportMetadata: $includeSupportMetadata, includeInternalMetadata: $includeInternalMetadata, excludeFileComponents: $excludeFileComponents, includeDevClassifiedComponents: $includeDevClassifiedComponents)
+}
+`
+
+// from rearm-cli exportReleaseBom.go (--includedevclassified): the export operation above plus the
+// DEV-classified switch. A separate document so a default run keeps working against a server
+// whose schema lacks the argument (FDAW-280).
+func ReleaseSbomExportProgrammaticWithDev(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	release *string,
+	componentId *string,
+	version *string,
+	tldOnly *bool,
+	ignoreDev *bool,
+	structure *BomStructureType,
+	belongsTo *ArtifactBelongsToEnum,
+	mediaType *BomMediaType,
+	excludeCoverageTypes []*ArtifactCoverageType,
+	includeSupportMetadata *bool,
+	includeInternalMetadata *bool,
+	excludeFileComponents *bool,
+	includeDevClassifiedComponents *bool,
+) (data_ *ReleaseSbomExportProgrammaticWithDevResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ReleaseSbomExportProgrammaticWithDev",
+		Query:  ReleaseSbomExportProgrammaticWithDev_Operation,
+		Variables: &__ReleaseSbomExportProgrammaticWithDevInput{
+			Release:                        release,
+			ComponentId:                    componentId,
+			Version:                        version,
+			TldOnly:                        tldOnly,
+			IgnoreDev:                      ignoreDev,
+			Structure:                      structure,
+			BelongsTo:                      belongsTo,
+			MediaType:                      mediaType,
+			ExcludeCoverageTypes:           excludeCoverageTypes,
+			IncludeSupportMetadata:         includeSupportMetadata,
+			IncludeInternalMetadata:        includeInternalMetadata,
+			ExcludeFileComponents:          excludeFileComponents,
+			IncludeDevClassifiedComponents: includeDevClassifiedComponents,
+		},
+	}
+
+	data_ = &ReleaseSbomExportProgrammaticWithDevResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
 // The query executed by ReleaseSbomScoreProgrammatic.
 const ReleaseSbomScoreProgrammatic_Operation = `
 query ReleaseSbomScoreProgrammatic ($release: ID, $componentId: ID, $version: String, $tldOnly: Boolean, $ignoreDev: Boolean, $structure: BomStructureType, $belongsTo: ArtifactBelongsToEnum, $excludeCoverageTypes: [ArtifactCoverageType], $includeSupportMetadata: Boolean, $includeInternalMetadata: Boolean, $excludeFileComponents: Boolean, $profiles: [String!]!) {
@@ -114286,6 +114539,63 @@ func ReleaseSbomScoreProgrammatic(
 	}
 
 	data_ = &ReleaseSbomScoreProgrammaticResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The query executed by ReleaseSbomScoreProgrammaticWithDev.
+const ReleaseSbomScoreProgrammaticWithDev_Operation = `
+query ReleaseSbomScoreProgrammaticWithDev ($release: ID, $componentId: ID, $version: String, $tldOnly: Boolean, $ignoreDev: Boolean, $structure: BomStructureType, $belongsTo: ArtifactBelongsToEnum, $excludeCoverageTypes: [ArtifactCoverageType], $includeSupportMetadata: Boolean, $includeInternalMetadata: Boolean, $excludeFileComponents: Boolean, $includeDevClassifiedComponents: Boolean, $profiles: [String!]!) {
+	releaseSbomScoreProgrammatic(release: $release, componentId: $componentId, version: $version, tldOnly: $tldOnly, ignoreDev: $ignoreDev, structure: $structure, belongsTo: $belongsTo, excludeCoverageTypes: $excludeCoverageTypes, includeSupportMetadata: $includeSupportMetadata, includeInternalMetadata: $includeInternalMetadata, excludeFileComponents: $excludeFileComponents, includeDevClassifiedComponents: $includeDevClassifiedComponents, profiles: $profiles)
+}
+`
+
+// from rearm-cli exportReleaseBom.go (--includedevclassified): the score operation plus the switch.
+func ReleaseSbomScoreProgrammaticWithDev(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	release *string,
+	componentId *string,
+	version *string,
+	tldOnly *bool,
+	ignoreDev *bool,
+	structure *BomStructureType,
+	belongsTo *ArtifactBelongsToEnum,
+	excludeCoverageTypes []*ArtifactCoverageType,
+	includeSupportMetadata *bool,
+	includeInternalMetadata *bool,
+	excludeFileComponents *bool,
+	includeDevClassifiedComponents *bool,
+	profiles []string,
+) (data_ *ReleaseSbomScoreProgrammaticWithDevResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "ReleaseSbomScoreProgrammaticWithDev",
+		Query:  ReleaseSbomScoreProgrammaticWithDev_Operation,
+		Variables: &__ReleaseSbomScoreProgrammaticWithDevInput{
+			Release:                        release,
+			ComponentId:                    componentId,
+			Version:                        version,
+			TldOnly:                        tldOnly,
+			IgnoreDev:                      ignoreDev,
+			Structure:                      structure,
+			BelongsTo:                      belongsTo,
+			ExcludeCoverageTypes:           excludeCoverageTypes,
+			IncludeSupportMetadata:         includeSupportMetadata,
+			IncludeInternalMetadata:        includeInternalMetadata,
+			ExcludeFileComponents:          excludeFileComponents,
+			IncludeDevClassifiedComponents: includeDevClassifiedComponents,
+			Profiles:                       profiles,
+		},
+	}
+
+	data_ = &ReleaseSbomScoreProgrammaticWithDevResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
