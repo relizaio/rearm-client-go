@@ -93624,8 +93624,10 @@ type ReleaseSbomExportProgrammaticResponse struct {
 	// the component or by an SBOM rule) are left out of every media type, with their nested components; a
 	// JSON document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on an
 	// About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
-	// reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. TEA publications and
-	// FDA packages always leave them out; the VDR and the single-artifact download always list them.
+	// reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. They are out of the SBOM
+	// of TEA publications and FDA packages whatever the request asks; the VDR (also a package's VDR part)
+	// and the single-artifact download list them. If ReARM cannot read the classifications, nothing is left
+	// out and the server logs an error.
 	ReleaseSbomExportProgrammatic *string `json:"releaseSbomExportProgrammatic"`
 }
 
@@ -93646,8 +93648,10 @@ type ReleaseSbomExportProgrammaticWithDevResponse struct {
 	// the component or by an SBOM rule) are left out of every media type, with their nested components; a
 	// JSON document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on an
 	// About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
-	// reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. TEA publications and
-	// FDA packages always leave them out; the VDR and the single-artifact download always list them.
+	// reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. They are out of the SBOM
+	// of TEA publications and FDA packages whatever the request asks; the VDR (also a package's VDR part)
+	// and the single-artifact download list them. If ReARM cannot read the classifications, nothing is left
+	// out and the server logs an error.
 	ReleaseSbomExportProgrammatic *string `json:"releaseSbomExportProgrammatic"`
 }
 
@@ -93663,10 +93667,10 @@ type ReleaseSbomScoreProgrammaticResponse struct {
 	// other arguments are releaseSbomScore's. A failed score is one error with extensions.code
 	// SBOM_SCORE_ERROR and extensions.reason, as releaseSbomScore answers.
 	// includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
-	// the component or by an SBOM rule) are left out of every media type, with their nested components;
-	// the scored document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on
-	// an About sheet; a CSV has no place for it. TEA publications and FDA packages always leave them out;
-	// the VDR and the single-artifact download always list them.
+	// the component or by an SBOM rule) are left out of the scored document, with their nested components, and it records how many in
+	// reliza:export:devClassifiedExcluded. They are out of the SBOM of TEA publications and FDA packages
+	// whatever the request asks; the VDR (also a package's VDR part) and the single-artifact download list
+	// them. If ReARM cannot read the classifications, nothing is left out and the server logs an error.
 	ReleaseSbomScoreProgrammatic *string `json:"releaseSbomScoreProgrammatic"`
 }
 
@@ -93682,10 +93686,10 @@ type ReleaseSbomScoreProgrammaticWithDevResponse struct {
 	// other arguments are releaseSbomScore's. A failed score is one error with extensions.code
 	// SBOM_SCORE_ERROR and extensions.reason, as releaseSbomScore answers.
 	// includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
-	// the component or by an SBOM rule) are left out of every media type, with their nested components;
-	// the scored document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on
-	// an About sheet; a CSV has no place for it. TEA publications and FDA packages always leave them out;
-	// the VDR and the single-artifact download always list them.
+	// the component or by an SBOM rule) are left out of the scored document, with their nested components, and it records how many in
+	// reliza:export:devClassifiedExcluded. They are out of the SBOM of TEA publications and FDA packages
+	// whatever the request asks; the VDR (also a package's VDR part) and the single-artifact download list
+	// them. If ReARM cannot read the classifications, nothing is left out and the server logs an error.
 	ReleaseSbomScoreProgrammatic *string `json:"releaseSbomScoreProgrammatic"`
 }
 
