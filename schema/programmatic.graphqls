@@ -206,10 +206,10 @@ type Query {
   other arguments are releaseSbomScore's. A failed score is one error with extensions.code
   SBOM_SCORE_ERROR and extensions.reason, as releaseSbomScore answers.
   includeDevClassifiedComponents - omitted or false: components the organization classified DEV (on
-  the component or by an SBOM rule) are left out of every media type, with their nested components;
-  the scored document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on
-  an About sheet; a CSV has no place for it. TEA publications and FDA packages always leave them out;
-  the VDR and the single-artifact download always list them.
+  the component or by an SBOM rule) are left out of the scored document, with their nested components, and it records how many in
+  reliza:export:devClassifiedExcluded. They are out of the SBOM of TEA publications and FDA packages
+  whatever the request asks; the VDR (also a package's VDR part) and the single-artifact download list
+  them. If ReARM cannot read the classifications, nothing is left out and the server logs an error.
   """
   releaseSbomScoreProgrammatic(
   release: ID
@@ -694,8 +694,10 @@ The session is required and must belong to the calling key's agent: the LOCK_REL
   the component or by an SBOM rule) are left out of every media type, with their nested components; a
   JSON document records how many in reliza:export:devClassifiedExcluded and an EXCEL workbook on an
   About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
-  reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. TEA publications and
-  FDA packages always leave them out; the VDR and the single-artifact download always list them.
+  reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. They are out of the SBOM
+  of TEA publications and FDA packages whatever the request asks; the VDR (also a package's VDR part)
+  and the single-artifact download list them. If ReARM cannot read the classifications, nothing is left
+  out and the server logs an error.
   """
   releaseSbomExportProgrammatic(
   release: ID
@@ -1952,6 +1954,8 @@ type Release {
   submissions: [Submission!]
   "The release's drafts, at most one per kind; empty for an API key and on an edition without submissions"
   drafts: [SubmissionDraft!]!
+  "The release's discarded drafts with their acts, oldest first (F-4); empty for anyone but a signed-in user and on an edition without submissions."
+  discardedDrafts: [DiscardedDraft!]!
   inboundDeliverables: [ID]
   inboundDeliverableDetails: [Deliverable]
   tickets: [ID]
@@ -6276,6 +6280,10 @@ type SubmissionPart {
   documentVersion: Int
   skipReason: PartSkipReason
   detail: String
+  "The file's entry name in this version's package zip, folder included, as internal/zip-index.json names it (for example fda/<stem>-aggregate.cdx.json); null for a SKIPPED part or a version whose names cannot be worked out."
+  zipEntryName: String
+  "The byte length of the file the zip carries: the recorded size of a PRODUCED part, the pinned bytes' length for the referenced release SBOM (AGGREGATE_SBOM); null otherwise, or when the pinned bytes cannot be read or do not match the recorded sha256."
+  pinnedSize: Long
 }
 
 """
@@ -6683,6 +6691,16 @@ type SubmissionDraft {
   inputsUnchanged: Boolean!
   "The readiness rows over the build's stored check, evaluated on every read; null without a build or for a build made before the check."
   readiness: ReadinessReport
+}
+
+"""
+A draft that was discarded: its kind as the release recorded it, and its act record, oldest first.
+"""
+type DiscardedDraft {
+  draft: ID!
+  release: ID!
+  kind: PackageKind
+  acts: [SubmissionAct!]!
 }
 
 type Deliverable {
@@ -9663,6 +9681,7 @@ type ChildComponent {
   branchDetails: Branch
   releaseDetails: Release
   isFollowVersion: Boolean
+  autoIntegrateInclusion: AutoIntegrateInclusion!
 }
 
 type DependencyPattern {
@@ -9682,6 +9701,7 @@ type EffectiveDependency {
   release: ID
   releaseDetails: Release
   isFollowVersion: Boolean
+  autoIntegrateInclusion: AutoIntegrateInclusion!
 }
 
 enum FindingAnalyticsParticipation {
@@ -10575,6 +10595,8 @@ enum PackagePart {
   CHECK_REPORT
   VULNERABILITY_ASSESSMENT
   MISSING_INFORMATION
+  METHODS_STATEMENT
+  OVERLAY_SNAPSHOT
 }
 
 """
@@ -12595,6 +12617,11 @@ enum InstanceMetricsState {
   CURRENT
 }
 
+enum AutoIntegrateInclusion {
+  ENABLED
+  DISABLED
+}
+
 enum FallbackToBase {
   ENABLED
   DISABLED
@@ -13169,6 +13196,10 @@ type DraftDiff {
   findingsAddedCount: Int!
   findingsRemoved: [DraftDiffFinding!]!
   findingsRemovedCount: Int!
+  "False when either side has no value snapshot; the list is then empty."
+  valuesCompared: Boolean!
+  valuesChanged: [DraftDiffValueChange!]!
+  valuesChangedCount: Int!
 }
 
 """
@@ -13585,6 +13616,7 @@ enum ImportDemotionReason {
   SEVERITY_CHANGE
   UNCONTROLLED_RISK_CONFLICT
   PERSON_DECISION_REQUIRED
+  JUSTIFICATION_REQUIRED
 }
 
 """
@@ -13633,6 +13665,16 @@ type DraftDiffFinding {
   The component as the documents name it: its purl, else its name with group and version, else the reference itself (of a BOM-Link, the part after its serial and version); null when the vulnerability names no component.
   """
   affectedRef: String
+}
+
+"""
+A value ReARM applied to the SBOM, or its source, that differs from the baseline version's value snapshot; text fields carry no values; field component means the key's values are new or gone.
+"""
+type DraftDiffValueChange {
+  key: String!
+  field: String!
+  before: String
+  after: String
 }
 
 """
