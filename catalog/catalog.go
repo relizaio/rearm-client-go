@@ -6,7 +6,9 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -128,9 +130,14 @@ func Parse(raw []byte) (any, error) {
 	}
 	switch Kind(kind) {
 	case rearm.DeclarativeKindCatalog:
+		// Strict (FDAW-158 O1): a key the CATALOG input does not have is refused, not dropped, so a
+		// misspelt medicalDevice key fails here instead of applying as an omitted one. The decoder
+		// names the field, not its path. The other kinds keep reading extra keys as before.
 		var f CatalogFile
-		if err := json.Unmarshal(js, &f); err != nil {
-			return nil, fmt.Errorf("spec (%s): %w", kind, err)
+		dec := json.NewDecoder(bytes.NewReader(js))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&f); err != nil {
+			return nil, fmt.Errorf("catalog: %w", err)
 		}
 		if f.Version == 0 {
 			f.Version = 1
@@ -177,6 +184,19 @@ func Parse(raw []byte) (any, error) {
 	default:
 		return nil, fmt.Errorf("spec: unsupported kind %q (expected one of %s)", kind, kindList())
 	}
+}
+
+//go:embed schema/catalog.v1.schema.json
+var catalogSchema []byte
+
+// Schema returns the JSON Schema of a spec file of the given kind, as generated from the programmatic
+// SDL (catalog/schema, go generate) and published at the docs URL it carries as $id. Only CATALOG has
+// one (version 1); for any other kind it returns false. The bytes are a copy the caller may keep.
+func Schema(kind Kind) ([]byte, bool) {
+	if kind != rearm.DeclarativeKindCatalog {
+		return nil, false
+	}
+	return bytes.Clone(catalogSchema), true
 }
 
 func kindList() string {
