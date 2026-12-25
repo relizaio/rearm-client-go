@@ -209,7 +209,11 @@ type Query {
   the component or by an SBOM rule) are left out of the scored document, with their nested components, and it records how many in
   reliza:export:devClassifiedExcluded. They are out of the SBOM of TEA publications and FDA packages
   whatever the request asks; the VDR (also a package's VDR part) and the single-artifact download list
-  them. If ReARM cannot read the classifications, nothing is left out and the server logs an error.
+  them. If ReARM cannot read or apply the classifications, nothing is left out and the server logs an
+  error: a JSON export that was not asked to include these components then carries the property
+  reliza:export:devClassificationUnavailable (one that was asked to include them carries no such
+  record), a TEA publication is refused, and an FDA package draft built that way cannot be finalized
+  until a rebuild can read and apply them.
   """
   releaseSbomScoreProgrammatic(
   release: ID
@@ -696,8 +700,11 @@ The session is required and must belong to the calling key's agent: the LOCK_REL
   About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
   reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. They are out of the SBOM
   of TEA publications and FDA packages whatever the request asks; the VDR (also a package's VDR part)
-  and the single-artifact download list them. If ReARM cannot read the classifications, nothing is left
-  out and the server logs an error.
+  and the single-artifact download list them. If ReARM cannot read or apply the classifications,
+  nothing is left out and the server logs an error: a JSON export that was not asked to include these
+  components then carries the property reliza:export:devClassificationUnavailable (one that was asked
+  to include them carries no such record), a TEA publication is refused, and an FDA package draft
+  built that way cannot be finalized until a rebuild can read and apply them.
   """
   releaseSbomExportProgrammatic(
   release: ID
@@ -1221,6 +1228,34 @@ The session is required and must belong to the calling key's agent: the LOCK_REL
   orgUuid: ID!
   spec: RolePresetsSpecInput!
   dryRun: Boolean): DeclarativeApplyResult
+  """
+  Replaces the ORG_SYNC property sets of repositories of the caller's organization, as the org-wide sync (rearm
+  syncgithubproperties) sends them. Allowed to an ORGANIZATION_RW key and to a FREEFORM or USER key holding
+  organization RESOURCE WRITE (READ_WRITE or ADMIN on the organization). Refused to every other key type, to a
+  browser session and to any caller authenticated through a federated exchange, a FREEFORM key bound by a trust
+  rule included. At most 50 entries per call. Each entry names a repository by vcsUri, reduced to ReARM's canonical
+  form (scheme, user name, ssh:// or git://, git@ and a trailing .git removed, the first colon made a slash). A
+  repository matches when its stored uri equals that form, or that form after https:// or http://; on a host that
+  ignores case, and only when nothing matches exactly, the same comparison ignoring case. An archived repository,
+  and one stored in any other form (with .git, git@, a user name, ssh://, a port or a trailing slash), is not
+  matched. A uri that more than one repository of the organization matches is REFUSED. An entry with an empty
+  properties list clears that
+  repository's ORG_SYNC set, which is kept with no property; it is UNCHANGED when the set has no property or does
+  not exist. A repository not named is left as it is; a uri no repository of the organization has is
+  SKIPPED_NOT_REGISTERED and nothing is created; two entries naming one repository are both REFUSED; an entry
+  whose properties break a limit is REFUSED with the limit as its reason; an entry whose stored ORG_SYNC set was
+  observed later than observedAt is REFUSED. An entry whose properties equal the stored set is UNCHANGED. A call
+  that would clear more than 10 sets, or more than 20% of the organization's ORG_SYNC sets that hold a property,
+  is refused as a whole unless allowMassClear is true; this bounds one call, not a run of several calls.
+  observedAt defaults to the server time; a call whose observedAt is more than 5 minutes ahead of it is refused as
+  a whole; the observed time stored is the earlier of observedAt and the server time. A call refused as a whole answers an error
+  and writes nothing. dryRun writes nothing and answers the outcomes a real call would give; the mass-clear guard
+  does not refuse a dry run, which reports it in massClearExceeded. With complete true, unlistedVcsUris lists the
+  repositories that hold an ORG_SYNC set with a property and are not named, at most 1000 per call, after
+  unlistedAfter, with unlistedMore true when more follow.
+  """
+  setRepositoryPropertiesBatch(
+  batch: SetRepositoryPropertiesBatchInput!): SetRepositoryPropertiesBatchResult
 }
 
 """
@@ -3992,6 +4027,12 @@ type Component {
   versionType: VersionType
   vcs: ID
   vcsRepositoryDetails: VcsRepository
+  """
+  The properties of the component's VCS repository, as VcsRepository.properties lists them; a component has none
+  of its own. Null when the caller may not read the component. An empty list when the component has no VCS
+  repository or the repository has no properties.
+  """
+  properties: [RepositoryProperty!]
   featureBranchVersioning: String
   repositoryEnabled: Int
   status: Status
@@ -5223,6 +5264,51 @@ input AgentTaskUserRegisterInput {
   tags: [TagRecordInput]
 }
 
+type SetRepositoryPropertiesBatchResult {
+  dryRun: Boolean!
+  """
+  One outcome per entry, in the order of the entries.
+  """
+  outcomes: [RepositoryPropertiesOutcome!]!
+  """
+  Filled only when complete was true; otherwise empty. The stored URIs of the organization's repositories whose
+  ORG_SYNC set holds a property, that no entry of this call resolved to, sorting after unlistedAfter, in byte
+  order, at most 1000.
+  """
+  unlistedVcsUris: [String!]!
+  """
+  True when complete was true and more URIs follow the last one listed; send it as unlistedAfter.
+  """
+  unlistedMore: Boolean!
+  """
+  The ORG_SYNC sets with a property that this call cleared, or that a dry run would clear: entries with an empty
+  properties list whose repository's set held a property.
+  """
+  clearedSets: Int!
+  """
+  The organization's ORG_SYNC sets that held a property before this call: the base of the mass-clear guard.
+  """
+  organizationSets: Int!
+  """
+  True when clearedSets is more than 10, or more than 20% of organizationSets. A call without allowMassClear is
+  then refused, except a dry run, which answers it.
+  """
+  massClearExceeded: Boolean!
+}
+
+input SetRepositoryPropertiesBatchInput {
+  entries: [RepositoryPropertiesEntryInput!]!
+  observedAt: DateTime
+  dryRun: Boolean
+  allowMassClear: Boolean
+  complete: Boolean
+  """
+  With complete true: list only repository URIs that sort after this one, in byte order (the last URI of the
+  previous answer). At most 512 characters.
+  """
+  unlistedAfter: String
+}
+
 enum UpstreamSourceKind {
   TEA
 }
@@ -6337,7 +6423,7 @@ type ReplacesRef {
 }
 
 """
-The counts of a build's diff a Final version keeps; findingsChanged is findings added plus removed.
+The counts of a build's diff a Final version keeps; findingsChanged is findings added plus removed; valuesChanged is null for a version whose draft was built before ReARM counted value changes, or whose values were not compared.
 """
 type DiffSummary {
   added: Int!
@@ -6345,6 +6431,8 @@ type DiffSummary {
   changed: Int!
   supportChanged: Int!
   findingsChanged: Int!
+  "Changes of the value of a supplier, licence, description or classification ReARM applied to a component in both versions; a change of its source alone is not counted, and a classification that moves a component into or out of the SBOM is counted as a component change instead."
+  valuesChanged: Int
 }
 
 """
@@ -6772,6 +6860,12 @@ type VcsRepository {
   missing/archived integration and were therefore skipped.
   """
   effectivePrValidationTrigger: EffectivePrValidationTrigger
+  """
+  The repository's properties from every source, ordered by source (ORG_SYNC, CI_KEY, CI_FEDERATED), then key,
+  then value. Null when the caller may not read them, which needs READ on the organization or READ on one of the
+  repository's components. An empty list when there are none.
+  """
+  properties: [RepositoryProperty!]
 }
 
 type TagRecord {
@@ -9173,6 +9267,20 @@ enum VersionType {
   MARKETING
 }
 
+"""
+One property of a VCS repository, as one source last wrote it. Every component of the repository has it; components
+have no properties of their own.
+"""
+type RepositoryProperty {
+  key: String!
+  value: String!
+  source: PropertySource!
+  """
+  When ReARM last stored or confirmed the set this property belongs to, in UTC.
+  """
+  syncedAt: DateTime!
+}
+
 enum VisibilitySetting {
   PUBLIC
   ORG_INTERNAL
@@ -9686,10 +9794,25 @@ type ChildComponent {
 
 type DependencyPattern {
   uuid: ID!
-  pattern: String!
+  """
+  The name regex of a NAME pattern; null for a PROPERTY pattern.
+  """
+  pattern: String
   targetBranchName: String
   defaultStatus: Status!
   fallbackToBase: FallbackToBase
+  """
+  Null for a pattern stored before property patterns existed; it matches as NAME.
+  """
+  matchTarget: DependencyPatternTarget
+  """
+  PROPERTY only: every condition must hold (1 to 8).
+  """
+  propertyConditions: [PropertyCondition!]
+  """
+  PROPERTY only: the sources whose properties the pattern trusts; properties from any other source are ignored.
+  """
+  acceptedSources: [PropertySource!]
 }
 
 type EffectiveDependency {
@@ -10209,6 +10332,24 @@ enum BoardReviewItemStatus {
   WITHDRAWN
 }
 
+type RepositoryPropertiesOutcome {
+  vcsUri: String!
+  outcome: RepositoryPropertiesOutcomeKind!
+  """
+  Why the entry was refused; null for every other outcome.
+  """
+  reason: String
+  """
+  The stored URI of the repository the entry resolved to; null when it resolved to none or to several.
+  """
+  repositoryUri: String
+}
+
+input RepositoryPropertiesEntryInput {
+  vcsUri: String!
+  properties: [RepositoryPropertyInput!]!
+}
+
 enum UpstreamCredentialKind {
   NONE
   BEARER_TOKEN
@@ -10597,6 +10738,8 @@ enum PackagePart {
   MISSING_INFORMATION
   METHODS_STATEMENT
   OVERLAY_SNAPSHOT
+  SAFETY_VIEW
+  SAFETY_IMPACT_REPORT
 }
 
 """
@@ -11133,6 +11276,8 @@ type DraftBuild {
   settings: PackageSettingsRef
   "What the build changes against its baseline (the previous version, else the replaced one); null without one."
   diff: DraftDiff
+  "True when ReARM could not read or apply the component classifications for this build: its SBOM also lists any component classified Dev and has none of the suppliers, licences and descriptions set in ReARM, and Finalize is refused until a rebuild can read and apply them. Null otherwise, also on a build made before ReARM recorded this."
+  classificationUnavailable: Boolean
 }
 
 """
@@ -12371,6 +12516,18 @@ input HardwareMetadataInput {
   extensions: Object
 }
 
+"""
+Where a set of repository properties came from. ReARM derives it from the credential that wrote the set and never
+takes it from input. ORG_SYNC: a credential with organization-wide write, as the org-wide sync uses. CI_KEY: an API
+key used by the repository's own pipeline. CI_FEDERATED: the repository's federated identity, writing from its base
+branch.
+"""
+enum PropertySource {
+  ORG_SYNC
+  CI_KEY
+  CI_FEDERATED
+}
+
 type ApprovalMapping {
   mappingClass: ApprovalMappingClass
   mapTo: String
@@ -12627,6 +12784,27 @@ enum FallbackToBase {
   DISABLED
 }
 
+"""
+What a dependency pattern matches. NAME: the component name, with the regex in pattern. PROPERTY: the properties of
+the component's VCS repository, with propertyConditions and acceptedSources; pattern is null.
+"""
+enum DependencyPatternTarget {
+  NAME
+  PROPERTY
+}
+
+"""
+One condition of a property pattern: the repository has a property, from an accepted source, with exactly this key
+whose value equals one of values. Keys and values are compared exactly: case-sensitive, no trimming, no regex.
+"""
+type PropertyCondition {
+  key: String!
+  """
+  1 to 200 distinct exact values; any one of them matches.
+  """
+  values: [String!]!
+}
+
 enum DependencySource {
   MANUAL
   PATTERN
@@ -12754,6 +12932,18 @@ enum DeviceWindowSource {
   The shipment -- this batch differs from the model.
   """
   SHIPMENT
+}
+
+enum RepositoryPropertiesOutcomeKind {
+  CHANGED
+  UNCHANGED
+  SKIPPED_NOT_REGISTERED
+  REFUSED
+}
+
+input RepositoryPropertyInput {
+  key: String!
+  value: String!
 }
 
 enum UpstreamDepthFit {
@@ -13196,10 +13386,12 @@ type DraftDiff {
   findingsAddedCount: Int!
   findingsRemoved: [DraftDiffFinding!]!
   findingsRemovedCount: Int!
-  "False when either side has no value snapshot; the list is then empty."
+  "False when either side has no value snapshot, when this version of ReARM does not read the baseline's, or when the component classifications could not be read or applied for this build; the list is then empty."
   valuesCompared: Boolean!
   valuesChanged: [DraftDiffValueChange!]!
   valuesChangedCount: Int!
+  "The value changes the summary line counts and a Final version keeps as DiffSummary.valuesChanged: changes of the value of a supplier, licence, description or classification for a component in both value snapshots, not of its source alone; null when values were not compared or the build was made before ReARM counted them."
+  summaryValuesChangedCount: Int
 }
 
 """

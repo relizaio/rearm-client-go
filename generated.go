@@ -89338,14 +89338,15 @@ func (v *ExportBranchesExportBranchesProgrammaticBranchesSpecBranchesBranchSpecE
 
 // ExportBranchesExportBranchesProgrammaticBranchesSpecBranchesBranchSpecEntryDependencyPatternsDependencyPattern includes the requested fields of the GraphQL type DependencyPattern.
 type ExportBranchesExportBranchesProgrammaticBranchesSpecBranchesBranchSpecEntryDependencyPatternsDependencyPattern struct {
-	Pattern          string          `json:"pattern"`
+	// The name regex of a NAME pattern; null for a PROPERTY pattern.
+	Pattern          *string         `json:"pattern"`
 	TargetBranchName *string         `json:"targetBranchName"`
 	DefaultStatus    Status          `json:"defaultStatus"`
 	FallbackToBase   *FallbackToBase `json:"fallbackToBase"`
 }
 
 // GetPattern returns ExportBranchesExportBranchesProgrammaticBranchesSpecBranchesBranchSpecEntryDependencyPatternsDependencyPattern.Pattern, and is useful for accessing the field via an interface.
-func (v *ExportBranchesExportBranchesProgrammaticBranchesSpecBranchesBranchSpecEntryDependencyPatternsDependencyPattern) GetPattern() string {
+func (v *ExportBranchesExportBranchesProgrammaticBranchesSpecBranchesBranchSpecEntryDependencyPatternsDependencyPattern) GetPattern() *string {
 	return v.Pattern
 }
 
@@ -93626,8 +93627,11 @@ type ReleaseSbomExportProgrammaticResponse struct {
 	// About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
 	// reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. They are out of the SBOM
 	// of TEA publications and FDA packages whatever the request asks; the VDR (also a package's VDR part)
-	// and the single-artifact download list them. If ReARM cannot read the classifications, nothing is left
-	// out and the server logs an error.
+	// and the single-artifact download list them. If ReARM cannot read or apply the classifications,
+	// nothing is left out and the server logs an error: a JSON export that was not asked to include these
+	// components then carries the property reliza:export:devClassificationUnavailable (one that was asked
+	// to include them carries no such record), a TEA publication is refused, and an FDA package draft
+	// built that way cannot be finalized until a rebuild can read and apply them.
 	ReleaseSbomExportProgrammatic *string `json:"releaseSbomExportProgrammatic"`
 }
 
@@ -93650,8 +93654,11 @@ type ReleaseSbomExportProgrammaticWithDevResponse struct {
 	// About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
 	// reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. They are out of the SBOM
 	// of TEA publications and FDA packages whatever the request asks; the VDR (also a package's VDR part)
-	// and the single-artifact download list them. If ReARM cannot read the classifications, nothing is left
-	// out and the server logs an error.
+	// and the single-artifact download list them. If ReARM cannot read or apply the classifications,
+	// nothing is left out and the server logs an error: a JSON export that was not asked to include these
+	// components then carries the property reliza:export:devClassificationUnavailable (one that was asked
+	// to include them carries no such record), a TEA publication is refused, and an FDA package draft
+	// built that way cannot be finalized until a rebuild can read and apply them.
 	ReleaseSbomExportProgrammatic *string `json:"releaseSbomExportProgrammatic"`
 }
 
@@ -93670,7 +93677,11 @@ type ReleaseSbomScoreProgrammaticResponse struct {
 	// the component or by an SBOM rule) are left out of the scored document, with their nested components, and it records how many in
 	// reliza:export:devClassifiedExcluded. They are out of the SBOM of TEA publications and FDA packages
 	// whatever the request asks; the VDR (also a package's VDR part) and the single-artifact download list
-	// them. If ReARM cannot read the classifications, nothing is left out and the server logs an error.
+	// them. If ReARM cannot read or apply the classifications, nothing is left out and the server logs an
+	// error: a JSON export that was not asked to include these components then carries the property
+	// reliza:export:devClassificationUnavailable (one that was asked to include them carries no such
+	// record), a TEA publication is refused, and an FDA package draft built that way cannot be finalized
+	// until a rebuild can read and apply them.
 	ReleaseSbomScoreProgrammatic *string `json:"releaseSbomScoreProgrammatic"`
 }
 
@@ -93689,7 +93700,11 @@ type ReleaseSbomScoreProgrammaticWithDevResponse struct {
 	// the component or by an SBOM rule) are left out of the scored document, with their nested components, and it records how many in
 	// reliza:export:devClassifiedExcluded. They are out of the SBOM of TEA publications and FDA packages
 	// whatever the request asks; the VDR (also a package's VDR part) and the single-artifact download list
-	// them. If ReARM cannot read the classifications, nothing is left out and the server logs an error.
+	// them. If ReARM cannot read or apply the classifications, nothing is left out and the server logs an
+	// error: a JSON export that was not asked to include these components then carries the property
+	// reliza:export:devClassificationUnavailable (one that was asked to include them carries no such
+	// record), a TEA publication is refused, and an FDA package draft built that way cannot be finalized
+	// until a rebuild can read and apply them.
 	ReleaseSbomScoreProgrammatic *string `json:"releaseSbomScoreProgrammatic"`
 }
 
@@ -93787,6 +93802,46 @@ var AllRemvovableType = []RemvovableType{
 	RemvovableTypeYes,
 	RemvovableTypeNo,
 }
+
+type RepositoryPropertiesEntryInput struct {
+	VcsUri     string                     `json:"vcsUri"`
+	Properties []*RepositoryPropertyInput `json:"properties"`
+}
+
+// GetVcsUri returns RepositoryPropertiesEntryInput.VcsUri, and is useful for accessing the field via an interface.
+func (v *RepositoryPropertiesEntryInput) GetVcsUri() string { return v.VcsUri }
+
+// GetProperties returns RepositoryPropertiesEntryInput.Properties, and is useful for accessing the field via an interface.
+func (v *RepositoryPropertiesEntryInput) GetProperties() []*RepositoryPropertyInput {
+	return v.Properties
+}
+
+type RepositoryPropertiesOutcomeKind string
+
+const (
+	RepositoryPropertiesOutcomeKindChanged              RepositoryPropertiesOutcomeKind = "CHANGED"
+	RepositoryPropertiesOutcomeKindUnchanged            RepositoryPropertiesOutcomeKind = "UNCHANGED"
+	RepositoryPropertiesOutcomeKindSkippedNotRegistered RepositoryPropertiesOutcomeKind = "SKIPPED_NOT_REGISTERED"
+	RepositoryPropertiesOutcomeKindRefused              RepositoryPropertiesOutcomeKind = "REFUSED"
+)
+
+var AllRepositoryPropertiesOutcomeKind = []RepositoryPropertiesOutcomeKind{
+	RepositoryPropertiesOutcomeKindChanged,
+	RepositoryPropertiesOutcomeKindUnchanged,
+	RepositoryPropertiesOutcomeKindSkippedNotRegistered,
+	RepositoryPropertiesOutcomeKindRefused,
+}
+
+type RepositoryPropertyInput struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// GetKey returns RepositoryPropertyInput.Key, and is useful for accessing the field via an interface.
+func (v *RepositoryPropertyInput) GetKey() string { return v.Key }
+
+// GetValue returns RepositoryPropertyInput.Value, and is useful for accessing the field via an interface.
+func (v *RepositoryPropertyInput) GetValue() string { return v.Value }
 
 // One model's strength for one role, overriding what the catalogue says about the model.
 type RoleModelStrengthInput struct {
@@ -95682,6 +95737,157 @@ type SetInstanceSealedSecretCertResponse struct {
 // GetSetInstanceSealedSecretCert returns SetInstanceSealedSecretCertResponse.SetInstanceSealedSecretCert, and is useful for accessing the field via an interface.
 func (v *SetInstanceSealedSecretCertResponse) GetSetInstanceSealedSecretCert() *bool {
 	return v.SetInstanceSealedSecretCert
+}
+
+type SetRepositoryPropertiesBatchInput struct {
+	Entries        []*RepositoryPropertiesEntryInput `json:"entries"`
+	ObservedAt     *string                           `json:"observedAt"`
+	DryRun         *bool                             `json:"dryRun"`
+	AllowMassClear *bool                             `json:"allowMassClear"`
+	Complete       *bool                             `json:"complete"`
+	// With complete true: list only repository URIs that sort after this one, in byte order (the last URI of the
+	// previous answer). At most 512 characters.
+	UnlistedAfter *string `json:"unlistedAfter"`
+}
+
+// GetEntries returns SetRepositoryPropertiesBatchInput.Entries, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchInput) GetEntries() []*RepositoryPropertiesEntryInput {
+	return v.Entries
+}
+
+// GetObservedAt returns SetRepositoryPropertiesBatchInput.ObservedAt, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchInput) GetObservedAt() *string { return v.ObservedAt }
+
+// GetDryRun returns SetRepositoryPropertiesBatchInput.DryRun, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchInput) GetDryRun() *bool { return v.DryRun }
+
+// GetAllowMassClear returns SetRepositoryPropertiesBatchInput.AllowMassClear, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchInput) GetAllowMassClear() *bool { return v.AllowMassClear }
+
+// GetComplete returns SetRepositoryPropertiesBatchInput.Complete, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchInput) GetComplete() *bool { return v.Complete }
+
+// GetUnlistedAfter returns SetRepositoryPropertiesBatchInput.UnlistedAfter, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchInput) GetUnlistedAfter() *string { return v.UnlistedAfter }
+
+// SetRepositoryPropertiesBatchResponse is returned by SetRepositoryPropertiesBatch on success.
+type SetRepositoryPropertiesBatchResponse struct {
+	// Replaces the ORG_SYNC property sets of repositories of the caller's organization, as the org-wide sync (rearm
+	// syncgithubproperties) sends them. Allowed to an ORGANIZATION_RW key and to a FREEFORM or USER key holding
+	// organization RESOURCE WRITE (READ_WRITE or ADMIN on the organization). Refused to every other key type, to a
+	// browser session and to any caller authenticated through a federated exchange, a FREEFORM key bound by a trust
+	// rule included. At most 50 entries per call. Each entry names a repository by vcsUri, reduced to ReARM's canonical
+	// form (scheme, user name, ssh:// or git://, git@ and a trailing .git removed, the first colon made a slash). A
+	// repository matches when its stored uri equals that form, or that form after https:// or http://; on a host that
+	// ignores case, and only when nothing matches exactly, the same comparison ignoring case. An archived repository,
+	// and one stored in any other form (with .git, git@, a user name, ssh://, a port or a trailing slash), is not
+	// matched. A uri that more than one repository of the organization matches is REFUSED. An entry with an empty
+	// properties list clears that
+	// repository's ORG_SYNC set, which is kept with no property; it is UNCHANGED when the set has no property or does
+	// not exist. A repository not named is left as it is; a uri no repository of the organization has is
+	// SKIPPED_NOT_REGISTERED and nothing is created; two entries naming one repository are both REFUSED; an entry
+	// whose properties break a limit is REFUSED with the limit as its reason; an entry whose stored ORG_SYNC set was
+	// observed later than observedAt is REFUSED. An entry whose properties equal the stored set is UNCHANGED. A call
+	// that would clear more than 10 sets, or more than 20% of the organization's ORG_SYNC sets that hold a property,
+	// is refused as a whole unless allowMassClear is true; this bounds one call, not a run of several calls.
+	// observedAt defaults to the server time; a call whose observedAt is more than 5 minutes ahead of it is refused as
+	// a whole; the observed time stored is the earlier of observedAt and the server time. A call refused as a whole answers an error
+	// and writes nothing. dryRun writes nothing and answers the outcomes a real call would give; the mass-clear guard
+	// does not refuse a dry run, which reports it in massClearExceeded. With complete true, unlistedVcsUris lists the
+	// repositories that hold an ORG_SYNC set with a property and are not named, at most 1000 per call, after
+	// unlistedAfter, with unlistedMore true when more follow.
+	SetRepositoryPropertiesBatch *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult `json:"setRepositoryPropertiesBatch"`
+}
+
+// GetSetRepositoryPropertiesBatch returns SetRepositoryPropertiesBatchResponse.SetRepositoryPropertiesBatch, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchResponse) GetSetRepositoryPropertiesBatch() *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult {
+	return v.SetRepositoryPropertiesBatch
+}
+
+// SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult includes the requested fields of the GraphQL type SetRepositoryPropertiesBatchResult.
+type SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult struct {
+	DryRun bool `json:"dryRun"`
+	// One outcome per entry, in the order of the entries.
+	Outcomes []*SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome `json:"outcomes"`
+	// Filled only when complete was true; otherwise empty. The stored URIs of the organization's repositories whose
+	// ORG_SYNC set holds a property, that no entry of this call resolved to, sorting after unlistedAfter, in byte
+	// order, at most 1000.
+	UnlistedVcsUris []string `json:"unlistedVcsUris"`
+	// True when complete was true and more URIs follow the last one listed; send it as unlistedAfter.
+	UnlistedMore bool `json:"unlistedMore"`
+	// The ORG_SYNC sets with a property that this call cleared, or that a dry run would clear: entries with an empty
+	// properties list whose repository's set held a property.
+	ClearedSets int `json:"clearedSets"`
+	// The organization's ORG_SYNC sets that held a property before this call: the base of the mass-clear guard.
+	OrganizationSets int `json:"organizationSets"`
+	// True when clearedSets is more than 10, or more than 20% of organizationSets. A call without allowMassClear is
+	// then refused, except a dry run, which answers it.
+	MassClearExceeded bool `json:"massClearExceeded"`
+}
+
+// GetDryRun returns SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult.DryRun, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult) GetDryRun() bool {
+	return v.DryRun
+}
+
+// GetOutcomes returns SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult.Outcomes, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult) GetOutcomes() []*SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome {
+	return v.Outcomes
+}
+
+// GetUnlistedVcsUris returns SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult.UnlistedVcsUris, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult) GetUnlistedVcsUris() []string {
+	return v.UnlistedVcsUris
+}
+
+// GetUnlistedMore returns SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult.UnlistedMore, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult) GetUnlistedMore() bool {
+	return v.UnlistedMore
+}
+
+// GetClearedSets returns SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult.ClearedSets, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult) GetClearedSets() int {
+	return v.ClearedSets
+}
+
+// GetOrganizationSets returns SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult.OrganizationSets, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult) GetOrganizationSets() int {
+	return v.OrganizationSets
+}
+
+// GetMassClearExceeded returns SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult.MassClearExceeded, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResult) GetMassClearExceeded() bool {
+	return v.MassClearExceeded
+}
+
+// SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome includes the requested fields of the GraphQL type RepositoryPropertiesOutcome.
+type SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome struct {
+	VcsUri  string                          `json:"vcsUri"`
+	Outcome RepositoryPropertiesOutcomeKind `json:"outcome"`
+	// Why the entry was refused; null for every other outcome.
+	Reason *string `json:"reason"`
+	// The stored URI of the repository the entry resolved to; null when it resolved to none or to several.
+	RepositoryUri *string `json:"repositoryUri"`
+}
+
+// GetVcsUri returns SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome.VcsUri, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome) GetVcsUri() string {
+	return v.VcsUri
+}
+
+// GetOutcome returns SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome.Outcome, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome) GetOutcome() RepositoryPropertiesOutcomeKind {
+	return v.Outcome
+}
+
+// GetReason returns SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome.Reason, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome) GetReason() *string {
+	return v.Reason
+}
+
+// GetRepositoryUri returns SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome.RepositoryUri, and is useful for accessing the field via an interface.
+func (v *SetRepositoryPropertiesBatchSetRepositoryPropertiesBatchSetRepositoryPropertiesBatchResultOutcomesRepositoryPropertiesOutcome) GetRepositoryUri() *string {
+	return v.RepositoryUri
 }
 
 type SeveritySource string
@@ -98682,6 +98888,16 @@ type __SetInstanceSealedSecretCertInput struct {
 
 // GetSealedCert returns __SetInstanceSealedSecretCertInput.SealedCert, and is useful for accessing the field via an interface.
 func (v *__SetInstanceSealedSecretCertInput) GetSealedCert() string { return v.SealedCert }
+
+// __SetRepositoryPropertiesBatchInput is used internally by genqlient
+type __SetRepositoryPropertiesBatchInput struct {
+	Batch *SetRepositoryPropertiesBatchInput `json:"batch,omitempty"`
+}
+
+// GetBatch returns __SetRepositoryPropertiesBatchInput.Batch, and is useful for accessing the field via an interface.
+func (v *__SetRepositoryPropertiesBatchInput) GetBatch() *SetRepositoryPropertiesBatchInput {
+	return v.Batch
+}
 
 // __SwitchInstanceProductFeatureSetInput is used internally by genqlient
 type __SwitchInstanceProductFeatureSetInput struct {
@@ -115089,6 +115305,55 @@ func SetInstanceSealedSecretCert(
 	}
 
 	data_ = &SetInstanceSealedSecretCertResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by SetRepositoryPropertiesBatch.
+const SetRepositoryPropertiesBatch_Operation = `
+mutation SetRepositoryPropertiesBatch ($batch: SetRepositoryPropertiesBatchInput!) {
+	setRepositoryPropertiesBatch(batch: $batch) {
+		dryRun
+		outcomes {
+			vcsUri
+			outcome
+			reason
+			repositoryUri
+		}
+		unlistedVcsUris
+		unlistedMore
+		clearedSets
+		organizationSets
+		massClearExceeded
+	}
+}
+`
+
+// from rearm-cli syncGithubProperties.go
+//
+// Both lists are required ([X!]!): an empty one goes on the wire as [] and never is left out (the
+// listing pass sends no entries, a repository with no property sends no properties).
+func SetRepositoryPropertiesBatch(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	batch *SetRepositoryPropertiesBatchInput,
+) (data_ *SetRepositoryPropertiesBatchResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SetRepositoryPropertiesBatch",
+		Query:  SetRepositoryPropertiesBatch_Operation,
+		Variables: &__SetRepositoryPropertiesBatchInput{
+			Batch: batch,
+		},
+	}
+
+	data_ = &SetRepositoryPropertiesBatchResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(
