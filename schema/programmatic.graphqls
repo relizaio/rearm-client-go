@@ -209,7 +209,11 @@ type Query {
   the component or by an SBOM rule) are left out of the scored document, with their nested components, and it records how many in
   reliza:export:devClassifiedExcluded. They are out of the SBOM of TEA publications and FDA packages
   whatever the request asks; the VDR (also a package's VDR part) and the single-artifact download list
-  them. If ReARM cannot read the classifications, nothing is left out and the server logs an error.
+  them. If ReARM cannot read or apply the classifications, nothing is left out and the server logs an
+  error: a JSON export that was not asked to include these components then carries the property
+  reliza:export:devClassificationUnavailable (one that was asked to include them carries no such
+  record), a TEA publication is refused, and an FDA package draft built that way cannot be finalized
+  until a rebuild can read and apply them.
   """
   releaseSbomScoreProgrammatic(
   release: ID
@@ -696,8 +700,11 @@ The session is required and must belong to the calling key's agent: the LOCK_REL
   About sheet; a CSV has no place for it. true: they are listed; a JSON document records how many in
   reliza:export:devClassifiedIncluded and an EXCEL workbook on an About sheet. They are out of the SBOM
   of TEA publications and FDA packages whatever the request asks; the VDR (also a package's VDR part)
-  and the single-artifact download list them. If ReARM cannot read the classifications, nothing is left
-  out and the server logs an error.
+  and the single-artifact download list them. If ReARM cannot read or apply the classifications,
+  nothing is left out and the server logs an error: a JSON export that was not asked to include these
+  components then carries the property reliza:export:devClassificationUnavailable (one that was asked
+  to include them carries no such record), a TEA publication is refused, and an FDA package draft
+  built that way cannot be finalized until a rebuild can read and apply them.
   """
   releaseSbomExportProgrammatic(
   release: ID
@@ -5741,6 +5748,10 @@ type CatalogComponent {
   deviceClass: DeviceClass
   branchSuffixMode: BranchSuffixMode
   identifiers: [Identifier!]
+  """
+  The Medical device setup (FDAW-158); written only for a device that holds a profile or, on a product, its own FDA premarket answer.
+  """
+  medicalDevice: CatalogMedicalDevice
   provenance: DeclarativeProvenance
 }
 
@@ -6337,7 +6348,7 @@ type ReplacesRef {
 }
 
 """
-The counts of a build's diff a Final version keeps; findingsChanged is findings added plus removed.
+The counts of a build's diff a Final version keeps; findingsChanged is findings added plus removed; valuesChanged is null for a version whose draft was built before ReARM counted value changes, or whose values were not compared.
 """
 type DiffSummary {
   added: Int!
@@ -6345,6 +6356,8 @@ type DiffSummary {
   changed: Int!
   supportChanged: Int!
   findingsChanged: Int!
+  "Changes of the value of a supplier, licence, description or classification ReARM applied to a component in both versions; a change of its source alone is not counted, and a classification that moves a component into or out of the SBOM is counted as a component change instead."
+  valuesChanged: Int
 }
 
 """
@@ -8751,6 +8764,10 @@ input CatalogComponentInput {
   deviceClass: DeviceClass
   branchSuffixMode: BranchSuffixMode
   identifiers: [IdentifierInput!]
+  """
+  The Medical device setup of this entry (FDAW-158); omit to leave it alone. Needs deviceClass MEDICAL_UNTRACKED or MEDICAL_TRACKED.
+  """
+  medicalDevice: CatalogMedicalDeviceInput
 }
 
 input BranchSpecInput {
@@ -10341,6 +10358,24 @@ type UpstreamOfferedIdentifier {
   idValue: String!
 }
 
+"""
+The Medical device setup of one catalog entry as the export writes it (FDAW-158).
+"""
+type CatalogMedicalDevice {
+  issuingAgency: IssuingAgency
+  udiBearing: Boolean
+  gudidDefaults: GudidDefaults
+  deviceSupportWindow: CatalogDeviceSupportWindow
+  """
+  ReARM Pro: the product's own FDA premarket answer; left out while FDA premarket is off.
+  """
+  fdaPremarket: PackageKindState
+  """
+  ReARM Pro: the SBOM recipe the product's own FDA package settings name.
+  """
+  sbomRecipe: String
+}
+
 type DependencySpec {
   component: String!
   branch: String
@@ -10597,6 +10632,9 @@ enum PackagePart {
   MISSING_INFORMATION
   METHODS_STATEMENT
   OVERLAY_SNAPSHOT
+  SAFETY_VIEW
+  SAFETY_IMPACT_REPORT
+  MANUFACTURER_SAFETY_CLASS
 }
 
 """
@@ -11133,6 +11171,8 @@ type DraftBuild {
   settings: PackageSettingsRef
   "What the build changes against its baseline (the previous version, else the replaced one); null without one."
   diff: DraftDiff
+  "True when ReARM could not read or apply the component classifications for this build: its SBOM also lists any component classified Dev and has none of the suppliers, licences and descriptions set in ReARM, and Finalize is refused until a rebuild can read and apply them. Null otherwise, also on a build made before ReARM recorded this."
+  classificationUnavailable: Boolean
 }
 
 """
@@ -12148,6 +12188,14 @@ enum TeaRideAlongStatus {
   a VDR snapshot stored by a release action: never published on TEA (FDAW-80).
   """
   SKIPPED_VDR_SNAPSHOT
+  """
+  the stored file holds a URL login that ReARM removes from its outputs, so it is not published as uploaded (FDAW-472).
+  """
+  SKIPPED_RAW_CREDENTIAL
+  """
+  ReARM cannot read the stored file to check it for a URL login, so it is not published as uploaded (FDAW-472).
+  """
+  SKIPPED_RAW_UNREADABLE
 }
 
 """
@@ -12183,6 +12231,34 @@ enum DeclarativeAction {
   UNCHANGED
   ARCHIVE
   ERROR
+}
+
+"""
+The Medical device setup of one catalog entry, as the Settings > Medical device tab saves it (FDAW-158).
+"""
+input CatalogMedicalDeviceInput {
+  """
+  Declared whole with udiBearing and gudidDefaults when the block is present: a key left out is null or false.
+  """
+  issuingAgency: IssuingAgency
+  udiBearing: Boolean
+  gudidDefaults: GudidDefaultsInput
+  """
+  Omit to leave the stored window alone. Dates are YYYY-MM-DD; a date left out keeps the stored one.
+  """
+  deviceSupportWindow: CatalogDeviceSupportWindowInput
+  """
+  true retracts the stored window. Refused together with deviceSupportWindow.
+  """
+  clearDeviceSupportWindow: Boolean
+  """
+  ReARM Pro, PRODUCT entries only. Question 2: ENABLED or DISABLED; omit to leave the FDA package settings alone.
+  """
+  fdaPremarket: PackageKindState
+  """
+  ReARM Pro, PRODUCT entries only. Customize: the SBOM recipe (an SBOM profile name) the product's FDA package names; omit for the organization's.
+  """
+  sbomRecipe: String
 }
 
 input DependencySpecInput {
@@ -12802,6 +12878,22 @@ type UpstreamChecksum {
 }
 
 """
+The section 524B device support window of a catalog entry as the export writes it.
+"""
+type CatalogDeviceSupportWindow {
+  eos: String
+  eol: String
+}
+
+"""
+Whether a package kind is switched on at a scope (FDAW-18); a kind is never on until someone says so.
+"""
+enum PackageKindState {
+  ENABLED
+  DISABLED
+}
+
+"""
 How a board's PRs are merged: a merge commit, a squash, a rebase, or a fast-forward of the target.
 """
 enum AgentMergeMethod {
@@ -13196,10 +13288,12 @@ type DraftDiff {
   findingsAddedCount: Int!
   findingsRemoved: [DraftDiffFinding!]!
   findingsRemovedCount: Int!
-  "False when either side has no value snapshot; the list is then empty."
+  "False when either side has no value snapshot, when this version of ReARM does not read the baseline's, or when the component classifications could not be read or applied for this build; the list is then empty."
   valuesCompared: Boolean!
   valuesChanged: [DraftDiffValueChange!]!
   valuesChangedCount: Int!
+  "The value changes the summary line counts and a Final version keeps as DiffSummary.valuesChanged: changes of the value of a supplier, licence, description or classification for a component in both value snapshots, not of its source alone; null when values were not compared or the build was made before ReARM counted them."
+  summaryValuesChangedCount: Int
 }
 
 """
@@ -13485,6 +13579,20 @@ type ElementEdge {
   parent, assumes, or the trace verb as written.
   """
   kind: String
+}
+
+"""
+The section 524B device support window of a catalog entry; the server stamps who asserted it and when.
+"""
+input CatalogDeviceSupportWindowInput {
+  """
+  End of support (last security update), YYYY-MM-DD.
+  """
+  eos: String
+  """
+  End of life (last sale date), YYYY-MM-DD.
+  """
+  eol: String
 }
 
 """
