@@ -7,8 +7,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Raw sends an operation and returns the server's `data` member untouched, so callers that print
@@ -116,6 +119,9 @@ type StatusError struct {
 	// compressed upload carries both; Code tells the refusals apart.
 	Message string
 	Code    string
+	// RetryAfter is the delay of a Retry-After header given in seconds (0 when absent or not a
+	// non-negative integer); an HTTP-date form is read as absent.
+	RetryAfter time.Duration
 	// bodyNotJSON selects the text of Error: the non-JSON answer appends Body, even when empty.
 	bodyNotJSON bool
 }
@@ -158,7 +164,7 @@ func (c *Client) exchange(req *http.Request) (json.RawMessage, error) {
 	}
 	if jerr := json.Unmarshal(raw, &env); jerr != nil {
 		if resp.StatusCode >= 400 {
-			return nil, &StatusError{StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(raw[:min(len(raw), 200)])), RequestBytes: sent, bodyNotJSON: true}
+			return nil, &StatusError{StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(raw[:min(len(raw), 200)])), RequestBytes: sent, RetryAfter: retryAfterOf(resp.Header), bodyNotJSON: true}
 		}
 		return nil, fmt.Errorf("rearm: malformed response: %w", jerr)
 	}
@@ -166,11 +172,25 @@ func (c *Client) exchange(req *http.Request) (json.RawMessage, error) {
 		return env.Data, env.Errors
 	}
 	if resp.StatusCode >= 400 {
-		se := &StatusError{StatusCode: resp.StatusCode, RequestBytes: sent}
+		se := &StatusError{StatusCode: resp.StatusCode, RequestBytes: sent, RetryAfter: retryAfterOf(resp.Header)}
 		se.Message, se.Code = refusalOf(raw)
 		return nil, se
 	}
 	return env.Data, nil
+}
+
+// retryAfterOf reads a Retry-After header given in seconds; 0 when it is absent, an HTTP-date or not
+// a non-negative integer.
+func retryAfterOf(h http.Header) time.Duration {
+	v := strings.TrimSpace(h.Get("Retry-After"))
+	if v == "" {
+		return 0
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil || n < 0 || n > math.MaxInt64/int64(time.Second) {
+		return 0
+	}
+	return time.Duration(n) * time.Second
 }
 
 // refusalOf reads the string members message and code of a JSON object body.
