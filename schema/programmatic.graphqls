@@ -1256,6 +1256,26 @@ The session is required and must belong to the calling key's agent: the LOCK_REL
   """
   setRepositoryPropertiesBatch(
   batch: SetRepositoryPropertiesBatchInput!): SetRepositoryPropertiesBatchResult
+  """
+  Replaces one source's property set of one VCS repository of the caller's organization, as a repository's own
+  pipeline sends it (rearm setproperties). Name the repository by vcsUri, matched as setRepositoryPropertiesBatch
+  matches it, or by component, whose VCS repository is written; give exactly one. The caller needs write on every
+  component of the repository that is not archived: an ORGANIZATION_RW key; a COMPONENT key only when its component
+  is the only one; a FREEFORM or USER key, a federated identity, or a FREEFORM key bound by a trust rule, through its
+  grants. A repository with no such component takes only organization-wide write. Every other key type and a
+  browser session are refused. A repository that is not registered, archived or of another organization, a uri
+  that more than one repository matches (name the component instead), and a repository the caller may not write
+  are refused alike with Not authorized; nothing is created. A named component without a VCS repository is refused
+  with that reason to a caller who may write the component. ReARM derives the source: CI_FEDERATED when a federated
+  identity writes its own repository, the repository has at least one component, a trust rule that admitted the
+  identity grants READ_WRITE or more on that repository, its signed ref is refs/heads/ and the base branch of every
+  component, and its event is present and not a pull_request event; CI_KEY otherwise. Only that source's set changes. An empty properties list is refused unless allowEmpty is true;
+  with allowEmpty it clears the set, which is kept with no property. observedAt defaults to the server time; more
+  than 5 minutes ahead of it is refused; a write is refused as stale when the stored set of that source was observed
+  later than observedAt; the observed time stored is the earlier of observedAt and the server time.
+  """
+  setPropertiesProgrammatic(
+  write: SetPropertiesInput!): SetPropertiesResult
 }
 
 """
@@ -5307,6 +5327,38 @@ input SetRepositoryPropertiesBatchInput {
   previous answer). At most 512 characters.
   """
   unlistedAfter: String
+}
+
+type SetPropertiesResult {
+  """
+  CHANGED when the set's properties changed; UNCHANGED when they equal the stored ones (the set is re-stamped).
+  """
+  outcome: RepositoryPropertiesOutcomeKind!
+  """
+  The source written: CI_KEY or CI_FEDERATED.
+  """
+  source: PropertySource!
+  """
+  The stored URI of the repository written.
+  """
+  repositoryUri: String!
+}
+
+input SetPropertiesInput {
+  """
+  The repository's URI. Give this or component, not both. At most 512 characters.
+  """
+  vcsUri: String
+  """
+  A component whose VCS repository is written. Give this or vcsUri, not both.
+  """
+  component: ID
+  properties: [RepositoryPropertyInput!]!
+  observedAt: DateTime
+  """
+  Must be true to send an empty properties list, which clears the set.
+  """
+  allowEmpty: Boolean
 }
 
 enum UpstreamSourceKind {
@@ -10350,6 +10402,33 @@ input RepositoryPropertiesEntryInput {
   properties: [RepositoryPropertyInput!]!
 }
 
+enum RepositoryPropertiesOutcomeKind {
+  CHANGED
+  UNCHANGED
+  SKIPPED_NOT_REGISTERED
+  REFUSED
+}
+
+"""
+Where a set of repository properties came from. ReARM derives it from the credential that wrote the set and never
+takes it from input. ORG_SYNC: written by the organization-wide batch (setRepositoryPropertiesBatch), which needs
+organization-wide write. CI_KEY: written by setPropertiesProgrammatic with an API key, or by a federated identity
+whose write did not meet the CI_FEDERATED conditions. CI_FEDERATED: written by setPropertiesProgrammatic with the
+repository's own federated identity, admitted by a trust rule granting READ_WRITE or more on the repository, from an
+event that is present and not a pull_request event, whose ref is the base branch of every component of the
+repository (at least one).
+"""
+enum PropertySource {
+  ORG_SYNC
+  CI_KEY
+  CI_FEDERATED
+}
+
+input RepositoryPropertyInput {
+  key: String!
+  value: String!
+}
+
 enum UpstreamCredentialKind {
   NONE
   BEARER_TOKEN
@@ -12516,18 +12595,6 @@ input HardwareMetadataInput {
   extensions: Object
 }
 
-"""
-Where a set of repository properties came from. ReARM derives it from the credential that wrote the set and never
-takes it from input. ORG_SYNC: a credential with organization-wide write, as the org-wide sync uses. CI_KEY: an API
-key used by the repository's own pipeline. CI_FEDERATED: the repository's federated identity, writing from its base
-branch.
-"""
-enum PropertySource {
-  ORG_SYNC
-  CI_KEY
-  CI_FEDERATED
-}
-
 type ApprovalMapping {
   mappingClass: ApprovalMappingClass
   mapTo: String
@@ -12932,18 +12999,6 @@ enum DeviceWindowSource {
   The shipment -- this batch differs from the model.
   """
   SHIPMENT
-}
-
-enum RepositoryPropertiesOutcomeKind {
-  CHANGED
-  UNCHANGED
-  SKIPPED_NOT_REGISTERED
-  REFUSED
-}
-
-input RepositoryPropertyInput {
-  key: String!
-  value: String!
 }
 
 enum UpstreamDepthFit {

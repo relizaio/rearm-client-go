@@ -93156,6 +93156,27 @@ var AllProgrammaticType = []ProgrammaticType{
 	ProgrammaticTypeTest,
 }
 
+// Where a set of repository properties came from. ReARM derives it from the credential that wrote the set and never
+// takes it from input. ORG_SYNC: written by the organization-wide batch (setRepositoryPropertiesBatch), which needs
+// organization-wide write. CI_KEY: written by setPropertiesProgrammatic with an API key, or by a federated identity
+// whose write did not meet the CI_FEDERATED conditions. CI_FEDERATED: written by setPropertiesProgrammatic with the
+// repository's own federated identity, admitted by a trust rule granting READ_WRITE or more on the repository, from an
+// event that is present and not a pull_request event, whose ref is the base branch of every component of the
+// repository (at least one).
+type PropertySource string
+
+const (
+	PropertySourceOrgSync     PropertySource = "ORG_SYNC"
+	PropertySourceCiKey       PropertySource = "CI_KEY"
+	PropertySourceCiFederated PropertySource = "CI_FEDERATED"
+)
+
+var AllPropertySource = []PropertySource{
+	PropertySourceOrgSync,
+	PropertySourceCiKey,
+	PropertySourceCiFederated,
+}
+
 // ProvenanceFields includes the GraphQL fields of DeclarativeProvenance requested by the fragment ProvenanceFields.
 type ProvenanceFields struct {
 	// SHA-256 of the canonical JSON of the spec that last touched this row.
@@ -95737,6 +95758,83 @@ type SetInstanceSealedSecretCertResponse struct {
 // GetSetInstanceSealedSecretCert returns SetInstanceSealedSecretCertResponse.SetInstanceSealedSecretCert, and is useful for accessing the field via an interface.
 func (v *SetInstanceSealedSecretCertResponse) GetSetInstanceSealedSecretCert() *bool {
 	return v.SetInstanceSealedSecretCert
+}
+
+type SetPropertiesInput struct {
+	// The repository's URI. Give this or component, not both. At most 512 characters.
+	VcsUri *string `json:"vcsUri"`
+	// A component whose VCS repository is written. Give this or vcsUri, not both.
+	Component  *string                    `json:"component"`
+	Properties []*RepositoryPropertyInput `json:"properties"`
+	ObservedAt *string                    `json:"observedAt"`
+	// Must be true to send an empty properties list, which clears the set.
+	AllowEmpty *bool `json:"allowEmpty"`
+}
+
+// GetVcsUri returns SetPropertiesInput.VcsUri, and is useful for accessing the field via an interface.
+func (v *SetPropertiesInput) GetVcsUri() *string { return v.VcsUri }
+
+// GetComponent returns SetPropertiesInput.Component, and is useful for accessing the field via an interface.
+func (v *SetPropertiesInput) GetComponent() *string { return v.Component }
+
+// GetProperties returns SetPropertiesInput.Properties, and is useful for accessing the field via an interface.
+func (v *SetPropertiesInput) GetProperties() []*RepositoryPropertyInput { return v.Properties }
+
+// GetObservedAt returns SetPropertiesInput.ObservedAt, and is useful for accessing the field via an interface.
+func (v *SetPropertiesInput) GetObservedAt() *string { return v.ObservedAt }
+
+// GetAllowEmpty returns SetPropertiesInput.AllowEmpty, and is useful for accessing the field via an interface.
+func (v *SetPropertiesInput) GetAllowEmpty() *bool { return v.AllowEmpty }
+
+// SetPropertiesProgrammaticResponse is returned by SetPropertiesProgrammatic on success.
+type SetPropertiesProgrammaticResponse struct {
+	// Replaces one source's property set of one VCS repository of the caller's organization, as a repository's own
+	// pipeline sends it (rearm setproperties). Name the repository by vcsUri, matched as setRepositoryPropertiesBatch
+	// matches it, or by component, whose VCS repository is written; give exactly one. The caller needs write on every
+	// component of the repository that is not archived: an ORGANIZATION_RW key; a COMPONENT key only when its component
+	// is the only one; a FREEFORM or USER key, a federated identity, or a FREEFORM key bound by a trust rule, through its
+	// grants. A repository with no such component takes only organization-wide write. Every other key type and a
+	// browser session are refused. A repository that is not registered, archived or of another organization, a uri
+	// that more than one repository matches (name the component instead), and a repository the caller may not write
+	// are refused alike with Not authorized; nothing is created. A named component without a VCS repository is refused
+	// with that reason to a caller who may write the component. ReARM derives the source: CI_FEDERATED when a federated
+	// identity writes its own repository, the repository has at least one component, a trust rule that admitted the
+	// identity grants READ_WRITE or more on that repository, its signed ref is refs/heads/ and the base branch of every
+	// component, and its event is present and not a pull_request event; CI_KEY otherwise. Only that source's set changes. An empty properties list is refused unless allowEmpty is true;
+	// with allowEmpty it clears the set, which is kept with no property. observedAt defaults to the server time; more
+	// than 5 minutes ahead of it is refused; a write is refused as stale when the stored set of that source was observed
+	// later than observedAt; the observed time stored is the earlier of observedAt and the server time.
+	SetPropertiesProgrammatic *SetPropertiesProgrammaticSetPropertiesProgrammaticSetPropertiesResult `json:"setPropertiesProgrammatic"`
+}
+
+// GetSetPropertiesProgrammatic returns SetPropertiesProgrammaticResponse.SetPropertiesProgrammatic, and is useful for accessing the field via an interface.
+func (v *SetPropertiesProgrammaticResponse) GetSetPropertiesProgrammatic() *SetPropertiesProgrammaticSetPropertiesProgrammaticSetPropertiesResult {
+	return v.SetPropertiesProgrammatic
+}
+
+// SetPropertiesProgrammaticSetPropertiesProgrammaticSetPropertiesResult includes the requested fields of the GraphQL type SetPropertiesResult.
+type SetPropertiesProgrammaticSetPropertiesProgrammaticSetPropertiesResult struct {
+	// CHANGED when the set's properties changed; UNCHANGED when they equal the stored ones (the set is re-stamped).
+	Outcome RepositoryPropertiesOutcomeKind `json:"outcome"`
+	// The source written: CI_KEY or CI_FEDERATED.
+	Source PropertySource `json:"source"`
+	// The stored URI of the repository written.
+	RepositoryUri string `json:"repositoryUri"`
+}
+
+// GetOutcome returns SetPropertiesProgrammaticSetPropertiesProgrammaticSetPropertiesResult.Outcome, and is useful for accessing the field via an interface.
+func (v *SetPropertiesProgrammaticSetPropertiesProgrammaticSetPropertiesResult) GetOutcome() RepositoryPropertiesOutcomeKind {
+	return v.Outcome
+}
+
+// GetSource returns SetPropertiesProgrammaticSetPropertiesProgrammaticSetPropertiesResult.Source, and is useful for accessing the field via an interface.
+func (v *SetPropertiesProgrammaticSetPropertiesProgrammaticSetPropertiesResult) GetSource() PropertySource {
+	return v.Source
+}
+
+// GetRepositoryUri returns SetPropertiesProgrammaticSetPropertiesProgrammaticSetPropertiesResult.RepositoryUri, and is useful for accessing the field via an interface.
+func (v *SetPropertiesProgrammaticSetPropertiesProgrammaticSetPropertiesResult) GetRepositoryUri() string {
+	return v.RepositoryUri
 }
 
 type SetRepositoryPropertiesBatchInput struct {
@@ -98888,6 +98986,14 @@ type __SetInstanceSealedSecretCertInput struct {
 
 // GetSealedCert returns __SetInstanceSealedSecretCertInput.SealedCert, and is useful for accessing the field via an interface.
 func (v *__SetInstanceSealedSecretCertInput) GetSealedCert() string { return v.SealedCert }
+
+// __SetPropertiesProgrammaticInput is used internally by genqlient
+type __SetPropertiesProgrammaticInput struct {
+	Write *SetPropertiesInput `json:"write,omitempty"`
+}
+
+// GetWrite returns __SetPropertiesProgrammaticInput.Write, and is useful for accessing the field via an interface.
+func (v *__SetPropertiesProgrammaticInput) GetWrite() *SetPropertiesInput { return v.Write }
 
 // __SetRepositoryPropertiesBatchInput is used internally by genqlient
 type __SetRepositoryPropertiesBatchInput struct {
@@ -115305,6 +115411,47 @@ func SetInstanceSealedSecretCert(
 	}
 
 	data_ = &SetInstanceSealedSecretCertResponse{}
+	resp_ := &graphql.Response{Data: data_}
+
+	err_ = client_.MakeRequest(
+		ctx_,
+		req_,
+		resp_,
+	)
+
+	return data_, err_
+}
+
+// The mutation executed by SetPropertiesProgrammatic.
+const SetPropertiesProgrammatic_Operation = `
+mutation SetPropertiesProgrammatic ($write: SetPropertiesInput!) {
+	setPropertiesProgrammatic(write: $write) {
+		outcome
+		source
+		repositoryUri
+	}
+}
+`
+
+// from rearm-cli setProperties.go
+//
+// One repository's properties from its own pipeline. The input has no source: ReARM derives it from
+// the caller. The list is required ([X!]!): an empty one (a clear with allowEmpty) goes on the wire
+// as [] and never is left out.
+func SetPropertiesProgrammatic(
+	ctx_ context.Context,
+	client_ graphql.Client,
+	write *SetPropertiesInput,
+) (data_ *SetPropertiesProgrammaticResponse, err_ error) {
+	req_ := &graphql.Request{
+		OpName: "SetPropertiesProgrammatic",
+		Query:  SetPropertiesProgrammatic_Operation,
+		Variables: &__SetPropertiesProgrammaticInput{
+			Write: write,
+		},
+	}
+
+	data_ = &SetPropertiesProgrammaticResponse{}
 	resp_ := &graphql.Response{Data: data_}
 
 	err_ = client_.MakeRequest(

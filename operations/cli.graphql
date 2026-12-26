@@ -695,6 +695,21 @@ mutation SetRepositoryPropertiesBatch(
 	}
 }
 
+# from rearm-cli setProperties.go
+#
+# One repository's properties from its own pipeline. The input has no source: ReARM derives it from
+# the caller. The list is required ([X!]!): an empty one (a clear with allowEmpty) goes on the wire
+# as [] and never is left out.
+# @genqlient(for: "SetPropertiesInput.properties", omitempty: false)
+mutation SetPropertiesProgrammatic(
+	$write: SetPropertiesInput!) {
+	setPropertiesProgrammatic(write: $write) {
+		outcome
+		source
+		repositoryUri
+	}
+}
+
 # from rearm-cli agentEnrollkey.go
 mutation EnrollSigningKeyProgrammatic($signingKey: AgentSigningKeyInput!) {
 	enrollSigningKeyProgrammatic(signingKey: $signingKey) {
