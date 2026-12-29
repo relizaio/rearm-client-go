@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Khan/genqlient/graphql"
@@ -62,6 +63,7 @@ type options struct {
 	noExchange bool
 	store      SessionStore
 	tokenStore TokenStore
+	noRetry    bool // WithoutRetry (retry.go)
 	// uploadCompression and uploadObserver steer UploadMultipart (upload_compression.go)
 	uploadCompression uploadCompressionMode
 	uploadObserver    func(UploadReport)
@@ -108,13 +110,13 @@ func New(baseURL, apiKeyID, apiKey string, opts ...Option) (*Client, error) {
 	t := &authTransport{next: transportOf(base), auth: auth, userAgent: o.userAgent,
 		csrfURL: root + "/api/manual/v1/fetchCsrf", legacyURL: root + LegacyPath, legacy: o.legacy,
 		tokenURL: root + TokenPath, exchange: !o.legacy && !o.noExchange, tokenStore: o.tokenStore,
-		renewing: make(chan struct{}, 1)}
+		renewing: make(chan struct{}, 1), noRetry: o.noRetry}
 	hc := &http.Client{Timeout: base.Timeout, Transport: t}
 	endpoint := root + ProgrammaticPath
 	if o.legacy {
 		endpoint = root + LegacyPath
 	}
-	return &Client{Client: graphql.NewClient(endpoint, hc), endpoint: endpoint, http: hc, transport: t, root: root, upload: newUploadState(o)}, nil
+	return &Client{Client: callClient{graphql.NewClient(endpoint, hc), t}, endpoint: endpoint, http: hc, transport: t, root: root, upload: newUploadState(o)}, nil
 }
 
 // Endpoint is the GraphQL URL the client talks to.
@@ -166,6 +168,10 @@ type authTransport struct {
 	assertion AssertionSource
 	clientID  string
 	identity  Identity
+	// noRetry switches the second try off; tries counts the second tries of all calls, each when it
+	// is over (retry.go)
+	noRetry bool
+	tries   atomic.Int64
 }
 
 type csrfSession struct {
@@ -188,7 +194,7 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		if err := t.ensureToken(req.Context()); err != nil {
 			return nil, err
 		}
-		resp, sent, err := t.sendWithBearer(req, body, nil)
+		resp, sent, err := t.sendTwice(req, body, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -196,11 +202,14 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			// The server binds a session's access tokens to its current refresh token, so a refresh by
 			// another process (or the token's real expiry) kills this one before its planned end. Renew
 			// (adopt the store's newer set, else refresh) and send once more; that answer stands, 401
-			// included. The body is not read: an ingress replaces the JSON invalid_token with a page.
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-			_ = resp.Body.Close()
+			// included. What the body says does not matter: an ingress replaces the JSON invalid_token with a page.
+			keepRefusal(resp)
+			spendForRenewal(req, body)
 			if err := t.renew(req.Context(), time.Now(), sent); err != nil {
 				return nil, err
+			}
+			if refusedForGood(req, body) {
+				return resp, nil
 			}
 			return t.send(req, body, nil)
 		}
@@ -208,15 +217,22 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			// A key client's bearer was refused: the secret it came from was retired or regenerated, the
 			// key deactivated, or a token adopted from a TokenStore died before its stored expiry. Exchange
 			// once more (or adopt the replacement another process stored) and send once more; that answer
-			// stands, 401 included, so this never loops. The body is not read, as above.
-			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<20))
-			_ = resp.Body.Close()
+			// stands, 401 included, so this never loops. The body does not matter, as above.
+			keepRefusal(resp)
+			spendForRenewal(req, body)
 			if err := t.renewKey(req.Context(), time.Now(), sent); err != nil {
 				return nil, err
+			}
+			if refusedForGood(req, body) {
+				return resp, nil
 			}
 			return t.send(req, body, nil)
 		}
 		if !t.programmaticAbsent(resp.StatusCode) {
+			return resp, nil
+		}
+		// a 404 shows that nobody handled the request; a 401 or 403 does not
+		if resp.StatusCode != http.StatusNotFound && refusedForGood(req, body) {
 			return resp, nil
 		}
 		// no programmatic endpoint on this server: fall back to /graphql with the handshake, for good
@@ -232,6 +248,9 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, err
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		if refusedForGood(req, body) {
+			return resp, nil
+		}
 		_ = resp.Body.Close()
 		sess, err = t.sessionFor(req.Context(), true)
 		if err != nil {
@@ -240,6 +259,15 @@ func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return t.send(req, body, sess)
 	}
 	return resp, nil
+}
+
+// keepRefusal reads the body of a refused answer and closes it, and leaves what it read (the first
+// MiB) in the answer, which may still be the one the caller gets.
+func keepRefusal(resp *http.Response) {
+	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	_ = resp.Body.Close()
+	resp.Body = io.NopCloser(bytes.NewReader(raw))
+	resp.ContentLength = int64(len(raw))
 }
 
 func (t *authTransport) isLegacy() bool { t.mu.Lock(); defer t.mu.Unlock(); return t.legacy }
@@ -299,19 +327,29 @@ const (
 	keyFailed                     // transport error, malformed answer or another status
 )
 
-// exchangeKey trades the API key for an access token (grant_type=client_credentials, the key as
-// Basic) and keeps it as the client's bearer.
-func (t *authTransport) exchangeKey(ctx context.Context) (keyExchange, error) {
-	form := strings.NewReader("grant_type=client_credentials")
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.tokenURL, form)
+// tokenRequest builds the POST of one grant to the token endpoint, without a credential in a header.
+func (t *authTransport) tokenRequest(ctx context.Context, form url.Values) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.tokenURL, strings.NewReader(form.Encode()))
 	if err != nil {
-		return keyFailed, err
+		return nil, err
 	}
-	req.Header.Set("Authorization", t.auth)
 	req.Header.Set("User-Agent", t.userAgent)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	resp, err := t.next.RoundTrip(req)
+	return req, nil
+}
+
+// exchangeKey trades the API key for an access token (grant_type=client_credentials, the key as
+// Basic) and keeps it as the client's bearer.
+func (t *authTransport) exchangeKey(ctx context.Context) (keyExchange, error) {
+	resp, err := sendRenewal(ctx, func(int) bool { return true }, func() (*http.Response, error) {
+		req, err := t.tokenRequest(ctx, url.Values{"grant_type": {"client_credentials"}})
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", t.auth)
+		return t.next.RoundTrip(req)
+	})
 	if err != nil {
 		return keyFailed, fmt.Errorf("rearm: token exchange: %w", err)
 	}
@@ -345,11 +383,11 @@ func (t *authTransport) exchangeKey(ctx context.Context) (keyExchange, error) {
 			Description string `json:"error_description"`
 		}
 		_ = json.Unmarshal(raw, &e)
-		if e.Error != "" {
+		if e.Error != "" && !statusFailure(resp.StatusCode) {
 			// the token endpoint itself refused the key (RFC 6749 error body)
 			return keyRefused, fmt.Errorf("rearm: token exchange failed: %s: %s", e.Error, e.Description)
 		}
-		if resp.StatusCode >= 400 && resp.StatusCode < 500 {
+		if resp.StatusCode >= 400 && resp.StatusCode < 500 && e.Error == "" {
 			// No OAuth error body: a server older than the token endpoint answers the unknown path
 			// from its browser security chain with 401, and some ingresses replace 4xx bodies with a
 			// text page. Neither is a verdict on the key, so present it as Basic; the endpoint
@@ -357,18 +395,28 @@ func (t *authTransport) exchangeKey(ctx context.Context) (keyExchange, error) {
 			t.exchange = false
 			return keyAbsent, nil
 		}
-		return keyFailed, fmt.Errorf("rearm: token exchange failed with status %d", resp.StatusCode)
+		return keyFailed, fmt.Errorf("rearm: token exchange failed with status %d%s", resp.StatusCode, noteOf(ctx))
 	}
 }
 
 func (t *authTransport) setLegacy() { t.mu.Lock(); defer t.mu.Unlock(); t.legacy = true }
 
 func (t *authTransport) send(req *http.Request, body []byte, sess *csrfSession) (*http.Response, error) {
-	resp, _, err := t.sendWithBearer(req, body, sess)
+	resp, _, err := t.sendTwice(req, body, sess)
 	return resp, err
 }
 
-// sendWithBearer is send, also returning the bearer the request carried ("" when it went out with
+// sendTwice is sendWithBearer with a second try after a brief server fault, when the request may be
+// repeated (retry.go). The bearer it returns is the one of the last send.
+func (t *authTransport) sendTwice(req *http.Request, body []byte, sess *csrfSession) (resp *http.Response, sent string, err error) {
+	resp, err = tryTwice(req.Context(), func(int) bool { return mayRepeat(req, body) }, func() (r *http.Response, err error) {
+		r, sent, err = t.sendWithBearer(req, body, sess)
+		return r, err
+	})
+	return resp, sent, err
+}
+
+// sendWithBearer sends the request once and returns the bearer it carried ("" when it went out with
 // the key as Basic, or with no credential).
 func (t *authTransport) sendWithBearer(req *http.Request, body []byte, sess *csrfSession) (*http.Response, string, error) {
 	r := req.Clone(req.Context())

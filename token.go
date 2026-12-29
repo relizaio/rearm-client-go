@@ -34,6 +34,7 @@ func WithTokenStore(s TokenStore) Option { return func(o *options) { o.tokenStor
 // its expiry says. One renewal runs at a time per client; a goroutine that waited for another
 // one's renewal uses its result, so a rejected token is exchanged at most once per client.
 func (t *authTransport) renewKey(ctx context.Context, now time.Time, rejected string) error {
+	getInLine(ctx)
 	if t.renewing != nil {
 		select {
 		case t.renewing <- struct{}{}:
