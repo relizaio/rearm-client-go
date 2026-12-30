@@ -91,7 +91,11 @@ type Query {
   Export the Branches slice of one component / product as a spec (CONFIGURATION_READ).
   """
   exportBranchesProgrammatic(
-  component: String!): BranchesSpec
+  component: String!
+  """
+  Absent means NAME.
+  """
+  dependencyPatternScope: DependencyPatternScope): BranchesSpec
   """
   Export one board of the key's organization as a board file, by name or uuid: BOARD_READ and
   CONFIGURATION_READ on the board, from a grant on it, on a perspective it is in, or at the
@@ -1637,6 +1641,16 @@ type BranchesSpec {
   component: String!
   authoritative: Boolean!
   branches: [BranchSpecEntry!]!
+}
+
+"""
+Which dependency patterns a Branches spec entry carries. NAME (the default): only name patterns; an apply replaces the
+feature set's name patterns and keeps its property patterns as stored. ALL: name and property patterns; an apply
+replaces the whole list, in order.
+"""
+enum DependencyPatternScope {
+  NAME
+  ALL
 }
 
 """
@@ -5879,6 +5893,10 @@ type CatalogComponent {
   deviceClass: DeviceClass
   branchSuffixMode: BranchSuffixMode
   identifiers: [Identifier!]
+  """
+  The Medical device setup (FDAW-158); written only for a device that holds a profile or, on a product, its own FDA premarket answer.
+  """
+  medicalDevice: CatalogMedicalDevice
   provenance: DeclarativeProvenance
 }
 
@@ -5892,6 +5910,10 @@ type BranchSpecEntry {
   findingAnalyticsParticipation: FindingAnalyticsParticipation
   dependencies: [DependencySpec!]
   dependencyPatterns: [DependencyPattern!]
+  """
+  The scope this entry was exported with.
+  """
+  dependencyPatternScope: DependencyPatternScope
   provenance: DeclarativeProvenance
 }
 
@@ -8897,6 +8919,10 @@ input CatalogComponentInput {
   deviceClass: DeviceClass
   branchSuffixMode: BranchSuffixMode
   identifiers: [IdentifierInput!]
+  """
+  The Medical device setup of this entry (FDAW-158); omit to leave it alone. Needs deviceClass MEDICAL_UNTRACKED or MEDICAL_TRACKED.
+  """
+  medicalDevice: CatalogMedicalDeviceInput
 }
 
 input BranchSpecInput {
@@ -8909,6 +8935,10 @@ input BranchSpecInput {
   findingAnalyticsParticipation: FindingAnalyticsParticipation
   dependencies: [DependencySpecInput!]
   dependencyPatterns: [DependencyPatternSpecInput!]
+  """
+  Absent means NAME.
+  """
+  dependencyPatternScope: DependencyPatternScope
 }
 
 input ElementCheckPolicyInput {
@@ -9872,11 +9902,19 @@ type EffectiveDependency {
   branch: Branch!
   status: Status!
   source: DependencySource!
+  """
+  The pattern that placed this entry; null for a manual entry.
+  """
   sourcePattern: DependencyPattern
   release: ID
   releaseDetails: Release
   isFollowVersion: Boolean
   autoIntegrateInclusion: AutoIntegrateInclusion!
+  """
+  For an entry placed by a property pattern: the repository properties that satisfied its conditions, in condition
+  order. Null for a name pattern or a manual entry, and null when the caller may not read the component.
+  """
+  matchedBy: [PropertyMatch!]
 }
 
 enum FindingAnalyticsParticipation {
@@ -10561,6 +10599,24 @@ type UpstreamOfferedIdentifier {
   idValue: String!
 }
 
+"""
+The Medical device setup of one catalog entry as the export writes it (FDAW-158).
+"""
+type CatalogMedicalDevice {
+  issuingAgency: IssuingAgency
+  udiBearing: Boolean
+  gudidDefaults: GudidDefaults
+  deviceSupportWindow: CatalogDeviceSupportWindow
+  """
+  ReARM Pro: the product's own FDA premarket answer; left out while FDA premarket is off.
+  """
+  fdaPremarket: PackageKindState
+  """
+  ReARM Pro: the SBOM recipe the product's own FDA package settings name.
+  """
+  sbomRecipe: String
+}
+
 type DependencySpec {
   component: String!
   branch: String
@@ -10819,6 +10875,7 @@ enum PackagePart {
   OVERLAY_SNAPSHOT
   SAFETY_VIEW
   SAFETY_IMPACT_REPORT
+  MANUFACTURER_SAFETY_CLASS
 }
 
 """
@@ -12372,6 +12429,14 @@ enum TeaRideAlongStatus {
   a VDR snapshot stored by a release action: never published on TEA (FDAW-80).
   """
   SKIPPED_VDR_SNAPSHOT
+  """
+  the stored file holds a URL login that ReARM removes from its outputs, so it is not published as uploaded (FDAW-472).
+  """
+  SKIPPED_RAW_CREDENTIAL
+  """
+  ReARM cannot read the stored file to check it for a URL login, so it is not published as uploaded (FDAW-472).
+  """
+  SKIPPED_RAW_UNREADABLE
 }
 
 """
@@ -12409,6 +12474,34 @@ enum DeclarativeAction {
   ERROR
 }
 
+"""
+The Medical device setup of one catalog entry, as the Settings > Medical device tab saves it (FDAW-158).
+"""
+input CatalogMedicalDeviceInput {
+  """
+  Declared whole with udiBearing and gudidDefaults when the block is present: a key left out is null or false.
+  """
+  issuingAgency: IssuingAgency
+  udiBearing: Boolean
+  gudidDefaults: GudidDefaultsInput
+  """
+  Omit to leave the stored window alone. Dates are YYYY-MM-DD; a date left out keeps the stored one.
+  """
+  deviceSupportWindow: CatalogDeviceSupportWindowInput
+  """
+  true retracts the stored window. Refused together with deviceSupportWindow.
+  """
+  clearDeviceSupportWindow: Boolean
+  """
+  ReARM Pro, PRODUCT entries only. Question 2: ENABLED or DISABLED; omit to leave the FDA package settings alone.
+  """
+  fdaPremarket: PackageKindState
+  """
+  ReARM Pro, PRODUCT entries only. Customize: the SBOM recipe (an SBOM profile name) the product's FDA package names; omit for the organization's.
+  """
+  sbomRecipe: String
+}
+
 input DependencySpecInput {
   """
   Component name.
@@ -12427,10 +12520,28 @@ input DependencySpecInput {
 }
 
 input DependencyPatternSpecInput {
-  pattern: String!
+  """
+  The name regex; required for a NAME pattern, absent or null for a PROPERTY pattern.
+  """
+  pattern: String
   targetBranchName: String
+  """
+  Null means ACTIVE for a NAME pattern (as before) and TRANSIENT for a PROPERTY pattern.
+  """
   defaultStatus: Status
   fallbackToBase: FallbackToBase
+  """
+  Null or absent means NAME.
+  """
+  matchTarget: DependencyPatternTarget
+  """
+  PROPERTY only, 1 to 8 conditions, all of which must hold.
+  """
+  propertyConditions: [PropertyConditionInput!]
+  """
+  PROPERTY only, at least one.
+  """
+  acceptedSources: [PropertySource!]
 }
 
 input AgentMergeProcedureInput {
@@ -12878,6 +12989,16 @@ enum DependencySource {
 }
 
 """
+A property of the component's VCS repository that satisfied a condition of the property pattern that placed the
+component: the stored key, the stored value (equal to one of the condition's values) and the source that wrote it.
+"""
+type PropertyMatch {
+  key: String!
+  value: String!
+  source: PropertySource!
+}
+
+"""
 Where a model was served from. Not an identity dimension -- the catalogue holds
 one row per model and the Bedrock / Vertex / Azure forms resolve onto it -- but a
 pricing one, because the same model bills differently per provider.
@@ -13044,6 +13165,22 @@ A checksum the supplier listed for a file (ReARM Pro)
 type UpstreamChecksum {
   algorithm: String!
   value: String!
+}
+
+"""
+The section 524B device support window of a catalog entry as the export writes it.
+"""
+type CatalogDeviceSupportWindow {
+  eos: String
+  eol: String
+}
+
+"""
+Whether a package kind is switched on at a scope (FDAW-18); a kind is never on until someone says so.
+"""
+enum PackageKindState {
+  ENABLED
+  DISABLED
 }
 
 """
@@ -13732,6 +13869,28 @@ type ElementEdge {
   parent, assumes, or the trace verb as written.
   """
   kind: String
+}
+
+"""
+The section 524B device support window of a catalog entry; the server stamps who asserted it and when.
+"""
+input CatalogDeviceSupportWindowInput {
+  """
+  End of support (last security update), YYYY-MM-DD.
+  """
+  eos: String
+  """
+  End of life (last sale date), YYYY-MM-DD.
+  """
+  eol: String
+}
+
+input PropertyConditionInput {
+  key: String!
+  """
+  1 to 200 distinct exact values (1 to 256 printable ASCII characters each, not trimmed); any one of them matches.
+  """
+  values: [String!]!
 }
 
 """

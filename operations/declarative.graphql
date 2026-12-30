@@ -68,6 +68,21 @@ query ExportCatalog($components: [String!]) {
         idType
         idValue
       }
+      medicalDevice {
+        issuingAgency
+        udiBearing
+        gudidDefaults {
+          brandName
+          companyName
+          gmdnCode
+        }
+        deviceSupportWindow {
+          eos
+          eol
+        }
+        fdaPremarket
+        sbomRecipe
+      }
       provenance {
         ...ProvenanceFields
       }

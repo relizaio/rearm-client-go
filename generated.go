@@ -86645,6 +86645,8 @@ type BranchSpecInput struct {
 	FindingAnalyticsParticipation *FindingAnalyticsParticipation `json:"findingAnalyticsParticipation"`
 	Dependencies                  []*DependencySpecInput         `json:"dependencies,omitempty"`
 	DependencyPatterns            []*DependencyPatternSpecInput  `json:"dependencyPatterns,omitempty"`
+	// Absent means NAME.
+	DependencyPatternScope *DependencyPatternScope `json:"dependencyPatternScope"`
 }
 
 // GetName returns BranchSpecInput.Name, and is useful for accessing the field via an interface.
@@ -86676,6 +86678,11 @@ func (v *BranchSpecInput) GetDependencies() []*DependencySpecInput { return v.De
 // GetDependencyPatterns returns BranchSpecInput.DependencyPatterns, and is useful for accessing the field via an interface.
 func (v *BranchSpecInput) GetDependencyPatterns() []*DependencyPatternSpecInput {
 	return v.DependencyPatterns
+}
+
+// GetDependencyPatternScope returns BranchSpecInput.DependencyPatternScope, and is useful for accessing the field via an interface.
+func (v *BranchSpecInput) GetDependencyPatternScope() *DependencyPatternScope {
+	return v.DependencyPatternScope
 }
 
 // Controls whether non-base branches append a branch-derived suffix to
@@ -86802,6 +86809,8 @@ type CatalogComponentInput struct {
 	DeviceClass      *DeviceClass       `json:"deviceClass"`
 	BranchSuffixMode *BranchSuffixMode  `json:"branchSuffixMode"`
 	Identifiers      []*IdentifierInput `json:"identifiers,omitempty"`
+	// The Medical device setup of this entry (FDAW-158); omit to leave it alone. Needs deviceClass MEDICAL_UNTRACKED or MEDICAL_TRACKED.
+	MedicalDevice *CatalogMedicalDeviceInput `json:"medicalDevice,omitempty"`
 }
 
 // GetName returns CatalogComponentInput.Name, and is useful for accessing the field via an interface.
@@ -86850,6 +86859,64 @@ func (v *CatalogComponentInput) GetBranchSuffixMode() *BranchSuffixMode { return
 
 // GetIdentifiers returns CatalogComponentInput.Identifiers, and is useful for accessing the field via an interface.
 func (v *CatalogComponentInput) GetIdentifiers() []*IdentifierInput { return v.Identifiers }
+
+// GetMedicalDevice returns CatalogComponentInput.MedicalDevice, and is useful for accessing the field via an interface.
+func (v *CatalogComponentInput) GetMedicalDevice() *CatalogMedicalDeviceInput { return v.MedicalDevice }
+
+// The section 524B device support window of a catalog entry; the server stamps who asserted it and when.
+type CatalogDeviceSupportWindowInput struct {
+	// End of support (last security update), YYYY-MM-DD.
+	Eos *string `json:"eos"`
+	// End of life (last sale date), YYYY-MM-DD.
+	Eol *string `json:"eol"`
+}
+
+// GetEos returns CatalogDeviceSupportWindowInput.Eos, and is useful for accessing the field via an interface.
+func (v *CatalogDeviceSupportWindowInput) GetEos() *string { return v.Eos }
+
+// GetEol returns CatalogDeviceSupportWindowInput.Eol, and is useful for accessing the field via an interface.
+func (v *CatalogDeviceSupportWindowInput) GetEol() *string { return v.Eol }
+
+// The Medical device setup of one catalog entry, as the Settings > Medical device tab saves it (FDAW-158).
+type CatalogMedicalDeviceInput struct {
+	// Declared whole with udiBearing and gudidDefaults when the block is present: a key left out is null or false.
+	IssuingAgency *IssuingAgency      `json:"issuingAgency"`
+	UdiBearing    *bool               `json:"udiBearing"`
+	GudidDefaults *GudidDefaultsInput `json:"gudidDefaults,omitempty"`
+	// Omit to leave the stored window alone. Dates are YYYY-MM-DD; a date left out keeps the stored one.
+	DeviceSupportWindow *CatalogDeviceSupportWindowInput `json:"deviceSupportWindow,omitempty"`
+	// true retracts the stored window. Refused together with deviceSupportWindow.
+	ClearDeviceSupportWindow *bool `json:"clearDeviceSupportWindow"`
+	// ReARM Pro, PRODUCT entries only. Question 2: ENABLED or DISABLED; omit to leave the FDA package settings alone.
+	FdaPremarket *PackageKindState `json:"fdaPremarket"`
+	// ReARM Pro, PRODUCT entries only. Customize: the SBOM recipe (an SBOM profile name) the product's FDA package names; omit for the organization's.
+	SbomRecipe *string `json:"sbomRecipe"`
+}
+
+// GetIssuingAgency returns CatalogMedicalDeviceInput.IssuingAgency, and is useful for accessing the field via an interface.
+func (v *CatalogMedicalDeviceInput) GetIssuingAgency() *IssuingAgency { return v.IssuingAgency }
+
+// GetUdiBearing returns CatalogMedicalDeviceInput.UdiBearing, and is useful for accessing the field via an interface.
+func (v *CatalogMedicalDeviceInput) GetUdiBearing() *bool { return v.UdiBearing }
+
+// GetGudidDefaults returns CatalogMedicalDeviceInput.GudidDefaults, and is useful for accessing the field via an interface.
+func (v *CatalogMedicalDeviceInput) GetGudidDefaults() *GudidDefaultsInput { return v.GudidDefaults }
+
+// GetDeviceSupportWindow returns CatalogMedicalDeviceInput.DeviceSupportWindow, and is useful for accessing the field via an interface.
+func (v *CatalogMedicalDeviceInput) GetDeviceSupportWindow() *CatalogDeviceSupportWindowInput {
+	return v.DeviceSupportWindow
+}
+
+// GetClearDeviceSupportWindow returns CatalogMedicalDeviceInput.ClearDeviceSupportWindow, and is useful for accessing the field via an interface.
+func (v *CatalogMedicalDeviceInput) GetClearDeviceSupportWindow() *bool {
+	return v.ClearDeviceSupportWindow
+}
+
+// GetFdaPremarket returns CatalogMedicalDeviceInput.FdaPremarket, and is useful for accessing the field via an interface.
+func (v *CatalogMedicalDeviceInput) GetFdaPremarket() *PackageKindState { return v.FdaPremarket }
+
+// GetSbomRecipe returns CatalogMedicalDeviceInput.SbomRecipe, and is useful for accessing the field via an interface.
+func (v *CatalogMedicalDeviceInput) GetSbomRecipe() *string { return v.SbomRecipe }
 
 // Catalog slice: components and products of an organization (no branches, no releases).
 type CatalogSpecInput struct {
@@ -87818,15 +87885,38 @@ func (v *DeliverableInput) GetArtifacts() []*ArtifactInput { return v.Artifacts 
 // GetIdentifiers returns DeliverableInput.Identifiers, and is useful for accessing the field via an interface.
 func (v *DeliverableInput) GetIdentifiers() []*IdentifierInput { return v.Identifiers }
 
+// Which dependency patterns a Branches spec entry carries. NAME (the default): only name patterns; an apply replaces the
+// feature set's name patterns and keeps its property patterns as stored. ALL: name and property patterns; an apply
+// replaces the whole list, in order.
+type DependencyPatternScope string
+
+const (
+	DependencyPatternScopeName DependencyPatternScope = "NAME"
+	DependencyPatternScopeAll  DependencyPatternScope = "ALL"
+)
+
+var AllDependencyPatternScope = []DependencyPatternScope{
+	DependencyPatternScopeName,
+	DependencyPatternScopeAll,
+}
+
 type DependencyPatternSpecInput struct {
-	Pattern          string          `json:"pattern"`
-	TargetBranchName *string         `json:"targetBranchName"`
-	DefaultStatus    *Status         `json:"defaultStatus"`
-	FallbackToBase   *FallbackToBase `json:"fallbackToBase"`
+	// The name regex; required for a NAME pattern, absent or null for a PROPERTY pattern.
+	Pattern          *string `json:"pattern"`
+	TargetBranchName *string `json:"targetBranchName"`
+	// Null means ACTIVE for a NAME pattern (as before) and TRANSIENT for a PROPERTY pattern.
+	DefaultStatus  *Status         `json:"defaultStatus"`
+	FallbackToBase *FallbackToBase `json:"fallbackToBase"`
+	// Null or absent means NAME.
+	MatchTarget *DependencyPatternTarget `json:"matchTarget"`
+	// PROPERTY only, 1 to 8 conditions, all of which must hold.
+	PropertyConditions []*PropertyConditionInput `json:"propertyConditions,omitempty"`
+	// PROPERTY only, at least one.
+	AcceptedSources []PropertySource `json:"acceptedSources"`
 }
 
 // GetPattern returns DependencyPatternSpecInput.Pattern, and is useful for accessing the field via an interface.
-func (v *DependencyPatternSpecInput) GetPattern() string { return v.Pattern }
+func (v *DependencyPatternSpecInput) GetPattern() *string { return v.Pattern }
 
 // GetTargetBranchName returns DependencyPatternSpecInput.TargetBranchName, and is useful for accessing the field via an interface.
 func (v *DependencyPatternSpecInput) GetTargetBranchName() *string { return v.TargetBranchName }
@@ -87836,6 +87926,31 @@ func (v *DependencyPatternSpecInput) GetDefaultStatus() *Status { return v.Defau
 
 // GetFallbackToBase returns DependencyPatternSpecInput.FallbackToBase, and is useful for accessing the field via an interface.
 func (v *DependencyPatternSpecInput) GetFallbackToBase() *FallbackToBase { return v.FallbackToBase }
+
+// GetMatchTarget returns DependencyPatternSpecInput.MatchTarget, and is useful for accessing the field via an interface.
+func (v *DependencyPatternSpecInput) GetMatchTarget() *DependencyPatternTarget { return v.MatchTarget }
+
+// GetPropertyConditions returns DependencyPatternSpecInput.PropertyConditions, and is useful for accessing the field via an interface.
+func (v *DependencyPatternSpecInput) GetPropertyConditions() []*PropertyConditionInput {
+	return v.PropertyConditions
+}
+
+// GetAcceptedSources returns DependencyPatternSpecInput.AcceptedSources, and is useful for accessing the field via an interface.
+func (v *DependencyPatternSpecInput) GetAcceptedSources() []PropertySource { return v.AcceptedSources }
+
+// What a dependency pattern matches. NAME: the component name, with the regex in pattern. PROPERTY: the properties of
+// the component's VCS repository, with propertyConditions and acceptedSources; pattern is null.
+type DependencyPatternTarget string
+
+const (
+	DependencyPatternTargetName     DependencyPatternTarget = "NAME"
+	DependencyPatternTargetProperty DependencyPatternTarget = "PROPERTY"
+)
+
+var AllDependencyPatternTarget = []DependencyPatternTarget{
+	DependencyPatternTargetName,
+	DependencyPatternTargetProperty,
+}
 
 type DependencySpecInput struct {
 	// Component name.
@@ -89472,21 +89587,23 @@ func (v *ExportCatalogExportCatalogProgrammaticCatalogSpec) GetComponents() []*E
 
 // ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponent includes the requested fields of the GraphQL type CatalogComponent.
 type ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponent struct {
-	Name                    string                                                                                                      `json:"name"`
-	Type                    ComponentType                                                                                               `json:"type"`
-	Kind                    *ComponentKind                                                                                              `json:"kind"`
-	VersionSchema           *string                                                                                                     `json:"versionSchema"`
-	MarketingVersionSchema  *string                                                                                                     `json:"marketingVersionSchema"`
-	VersionType             *VersionType                                                                                                `json:"versionType"`
-	FeatureBranchVersioning *string                                                                                                     `json:"featureBranchVersioning"`
-	VcsUri                  *string                                                                                                     `json:"vcsUri"`
-	VcsType                 *string                                                                                                     `json:"vcsType"`
-	RepoPath                *string                                                                                                     `json:"repoPath"`
-	Nature                  *ComponentNature                                                                                            `json:"nature"`
-	DeviceClass             *DeviceClass                                                                                                `json:"deviceClass"`
-	BranchSuffixMode        *BranchSuffixMode                                                                                           `json:"branchSuffixMode"`
-	Identifiers             []*ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentIdentifiersIdentifier         `json:"identifiers"`
-	Provenance              *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentProvenanceDeclarativeProvenance `json:"provenance"`
+	Name                    string                                                                                              `json:"name"`
+	Type                    ComponentType                                                                                       `json:"type"`
+	Kind                    *ComponentKind                                                                                      `json:"kind"`
+	VersionSchema           *string                                                                                             `json:"versionSchema"`
+	MarketingVersionSchema  *string                                                                                             `json:"marketingVersionSchema"`
+	VersionType             *VersionType                                                                                        `json:"versionType"`
+	FeatureBranchVersioning *string                                                                                             `json:"featureBranchVersioning"`
+	VcsUri                  *string                                                                                             `json:"vcsUri"`
+	VcsType                 *string                                                                                             `json:"vcsType"`
+	RepoPath                *string                                                                                             `json:"repoPath"`
+	Nature                  *ComponentNature                                                                                    `json:"nature"`
+	DeviceClass             *DeviceClass                                                                                        `json:"deviceClass"`
+	BranchSuffixMode        *BranchSuffixMode                                                                                   `json:"branchSuffixMode"`
+	Identifiers             []*ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentIdentifiersIdentifier `json:"identifiers"`
+	// The Medical device setup (FDAW-158); written only for a device that holds a profile or, on a product, its own FDA premarket answer.
+	MedicalDevice *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice `json:"medicalDevice"`
+	Provenance    *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentProvenanceDeclarativeProvenance   `json:"provenance"`
 }
 
 // GetName returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponent.Name, and is useful for accessing the field via an interface.
@@ -89559,6 +89676,11 @@ func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogCompo
 	return v.Identifiers
 }
 
+// GetMedicalDevice returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponent.MedicalDevice, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponent) GetMedicalDevice() *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice {
+	return v.MedicalDevice
+}
+
 // GetProvenance returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponent.Provenance, and is useful for accessing the field via an interface.
 func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponent) GetProvenance() *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentProvenanceDeclarativeProvenance {
 	return v.Provenance
@@ -89578,6 +89700,95 @@ func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogCompo
 // GetIdValue returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentIdentifiersIdentifier.IdValue, and is useful for accessing the field via an interface.
 func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentIdentifiersIdentifier) GetIdValue() *string {
 	return v.IdValue
+}
+
+// ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice includes the requested fields of the GraphQL type CatalogMedicalDevice.
+// The GraphQL type's documentation follows.
+//
+// The Medical device setup of one catalog entry as the export writes it (FDAW-158).
+type ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice struct {
+	IssuingAgency       *IssuingAgency                                                                                                                                             `json:"issuingAgency"`
+	UdiBearing          *bool                                                                                                                                                      `json:"udiBearing"`
+	GudidDefaults       *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceGudidDefaults                                 `json:"gudidDefaults"`
+	DeviceSupportWindow *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceDeviceSupportWindowCatalogDeviceSupportWindow `json:"deviceSupportWindow"`
+	// ReARM Pro: the product's own FDA premarket answer; left out while FDA premarket is off.
+	FdaPremarket *PackageKindState `json:"fdaPremarket"`
+	// ReARM Pro: the SBOM recipe the product's own FDA package settings name.
+	SbomRecipe *string `json:"sbomRecipe"`
+}
+
+// GetIssuingAgency returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice.IssuingAgency, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice) GetIssuingAgency() *IssuingAgency {
+	return v.IssuingAgency
+}
+
+// GetUdiBearing returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice.UdiBearing, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice) GetUdiBearing() *bool {
+	return v.UdiBearing
+}
+
+// GetGudidDefaults returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice.GudidDefaults, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice) GetGudidDefaults() *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceGudidDefaults {
+	return v.GudidDefaults
+}
+
+// GetDeviceSupportWindow returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice.DeviceSupportWindow, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice) GetDeviceSupportWindow() *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceDeviceSupportWindowCatalogDeviceSupportWindow {
+	return v.DeviceSupportWindow
+}
+
+// GetFdaPremarket returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice.FdaPremarket, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice) GetFdaPremarket() *PackageKindState {
+	return v.FdaPremarket
+}
+
+// GetSbomRecipe returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice.SbomRecipe, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDevice) GetSbomRecipe() *string {
+	return v.SbomRecipe
+}
+
+// ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceDeviceSupportWindowCatalogDeviceSupportWindow includes the requested fields of the GraphQL type CatalogDeviceSupportWindow.
+// The GraphQL type's documentation follows.
+//
+// The section 524B device support window of a catalog entry as the export writes it.
+type ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceDeviceSupportWindowCatalogDeviceSupportWindow struct {
+	Eos *string `json:"eos"`
+	Eol *string `json:"eol"`
+}
+
+// GetEos returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceDeviceSupportWindowCatalogDeviceSupportWindow.Eos, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceDeviceSupportWindowCatalogDeviceSupportWindow) GetEos() *string {
+	return v.Eos
+}
+
+// GetEol returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceDeviceSupportWindowCatalogDeviceSupportWindow.Eol, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceDeviceSupportWindowCatalogDeviceSupportWindow) GetEol() *string {
+	return v.Eol
+}
+
+// ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceGudidDefaults includes the requested fields of the GraphQL type GudidDefaults.
+// The GraphQL type's documentation follows.
+//
+// Stable GUDID descriptors carried at component level, inherited by releases.
+type ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceGudidDefaults struct {
+	BrandName   *string `json:"brandName"`
+	CompanyName *string `json:"companyName"`
+	GmdnCode    *string `json:"gmdnCode"`
+}
+
+// GetBrandName returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceGudidDefaults.BrandName, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceGudidDefaults) GetBrandName() *string {
+	return v.BrandName
+}
+
+// GetCompanyName returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceGudidDefaults.CompanyName, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceGudidDefaults) GetCompanyName() *string {
+	return v.CompanyName
+}
+
+// GetGmdnCode returns ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceGudidDefaults.GmdnCode, and is useful for accessing the field via an interface.
+func (v *ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentMedicalDeviceCatalogMedicalDeviceGudidDefaults) GetGmdnCode() *string {
+	return v.GmdnCode
 }
 
 // ExportCatalogExportCatalogProgrammaticCatalogSpecComponentsCatalogComponentProvenanceDeclarativeProvenance includes the requested fields of the GraphQL type DeclarativeProvenance.
@@ -92137,6 +92348,19 @@ func (v *OriginShareInput) GetOriginCode() *string { return v.OriginCode }
 // GetPercentage returns OriginShareInput.Percentage, and is useful for accessing the field via an interface.
 func (v *OriginShareInput) GetPercentage() *float64 { return v.Percentage }
 
+// Whether a package kind is switched on at a scope (FDAW-18); a kind is never on until someone says so.
+type PackageKindState string
+
+const (
+	PackageKindStateEnabled  PackageKindState = "ENABLED"
+	PackageKindStateDisabled PackageKindState = "DISABLED"
+)
+
+var AllPackageKindState = []PackageKindState{
+	PackageKindStateEnabled,
+	PackageKindStateDisabled,
+}
+
 type PackageType string
 
 const (
@@ -93155,6 +93379,18 @@ var AllProgrammaticType = []ProgrammaticType{
 	ProgrammaticTypeApi,
 	ProgrammaticTypeTest,
 }
+
+type PropertyConditionInput struct {
+	Key string `json:"key"`
+	// 1 to 200 distinct exact values (1 to 256 printable ASCII characters each, not trimmed); any one of them matches.
+	Values []string `json:"values"`
+}
+
+// GetKey returns PropertyConditionInput.Key, and is useful for accessing the field via an interface.
+func (v *PropertyConditionInput) GetKey() string { return v.Key }
+
+// GetValues returns PropertyConditionInput.Values, and is useful for accessing the field via an interface.
+func (v *PropertyConditionInput) GetValues() []string { return v.Values }
 
 // Where a set of repository properties came from. ReARM derives it from the credential that wrote the set and never
 // takes it from input. ORG_SYNC: written by the organization-wide batch (setRepositoryPropertiesBatch), which needs
@@ -113681,6 +113917,21 @@ query ExportCatalog ($components: [String!]) {
 			identifiers {
 				idType
 				idValue
+			}
+			medicalDevice {
+				issuingAgency
+				udiBearing
+				gudidDefaults {
+					brandName
+					companyName
+					gmdnCode
+				}
+				deviceSupportWindow {
+					eos
+					eol
+				}
+				fdaPremarket
+				sbomRecipe
 			}
 			provenance {
 				... ProvenanceFields
