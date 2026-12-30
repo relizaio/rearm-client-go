@@ -3,6 +3,7 @@ package rearm
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -54,10 +55,10 @@ func NewWithAssertion(baseURL, clientID string, source AssertionSource, opts ...
 	}
 	root := normalizeRoot(baseURL)
 	t := &authTransport{next: transportOf(base), userAgent: o.userAgent, tokenURL: root + TokenPath,
-		exchange: true, assertion: source, clientID: clientID}
+		exchange: true, assertion: source, clientID: clientID, noRetry: o.noRetry}
 	hc := &http.Client{Timeout: base.Timeout, Transport: t}
 	endpoint := root + ProgrammaticPath
-	return &Client{Client: NewGraphQLClient(endpoint, hc), endpoint: endpoint, http: hc, transport: t, root: root, upload: newUploadState(o)}, nil
+	return &Client{Client: callClient{NewGraphQLClient(endpoint, hc), t}, endpoint: endpoint, http: hc, transport: t, root: root, upload: newUploadState(o)}, nil
 }
 
 // Identity is what the last assertion exchange established: the key the client acts as and the
@@ -81,7 +82,8 @@ func (c *Client) Identity() Identity {
 	return t.identity
 }
 
-// exchangeAssertion fetches a fresh assertion and trades it for an access token.
+// exchangeAssertion fetches a fresh assertion and trades it for an access token. The server accepts an
+// identity token once, so a second try asks the source for another one.
 func (t *authTransport) exchangeAssertion(ctx context.Context) error {
 	assertion, err := t.assertion(ctx)
 	if err != nil {
@@ -91,14 +93,25 @@ func (t *authTransport) exchangeAssertion(ctx context.Context) error {
 	if t.clientID != "" {
 		form.Set("client_id", t.clientID)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.tokenURL, strings.NewReader(form.Encode()))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("User-Agent", t.userAgent)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	resp, err := t.next.RoundTrip(req)
+	sent := false
+	resp, err := tryTwice(ctx, func(int) bool { return true }, func() (*http.Response, error) {
+		if sent {
+			again, err := t.assertion(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if again == assertion {
+				return nil, errors.New("the identity token source gave the same token again")
+			}
+			form.Set("assertion", again)
+		}
+		sent = true
+		req, err := t.tokenRequest(ctx, form)
+		if err != nil {
+			return nil, err
+		}
+		return t.next.RoundTrip(req)
+	})
 	if err != nil {
 		return fmt.Errorf("rearm: assertion exchange: %w", err)
 	}
@@ -117,8 +130,8 @@ func (t *authTransport) exchangeAssertion(ctx context.Context) error {
 	_ = json.Unmarshal(raw, &tok)
 	// outcomes arrive as 200 with an error member (the ingress in front of ReARM rewrites 4xx bodies)
 	if tok.Error != "" || resp.StatusCode != http.StatusOK || tok.AccessToken == "" {
-		if tok.Error == "" {
-			return fmt.Errorf("rearm: assertion exchange failed with status %d", resp.StatusCode)
+		if tok.Error == "" || statusFailure(resp.StatusCode) {
+			return fmt.Errorf("rearm: assertion exchange failed with status %d%s", resp.StatusCode, noteOf(ctx))
 		}
 		return &AssertionError{Code: tok.Error, Description: tok.Description}
 	}

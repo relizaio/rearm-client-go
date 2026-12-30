@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -68,13 +69,13 @@ func NewWithSession(baseURL, refreshToken string, tokens SessionTokens, persist 
 	t := &authTransport{next: transportOf(base), userAgent: o.userAgent, tokenURL: root + TokenPath,
 		revokeURL: root + RevokePath, exchange: true, sessionMode: true, refreshToken: refreshToken, persist: persist,
 		bearer: tokens.AccessToken, sessionExp: tokens.SessionExpiry, sessionHardExp: tokens.SessionHardExpiry,
-		store: o.store, renewing: make(chan struct{}, 1)}
+		store: o.store, renewing: make(chan struct{}, 1), noRetry: o.noRetry}
 	if tokens.AccessToken != "" && !tokens.AccessTokenExpiry.IsZero() {
 		t.bearerExp = tokens.AccessTokenExpiry.Add(-time.Minute)
 	}
 	hc := &http.Client{Timeout: base.Timeout, Transport: t}
 	endpoint := root + ProgrammaticPath
-	return &Client{Client: NewGraphQLClient(endpoint, hc), endpoint: endpoint, http: hc, transport: t, root: root, upload: newUploadState(o)}, nil
+	return &Client{Client: callClient{NewGraphQLClient(endpoint, hc), t}, endpoint: endpoint, http: hc, transport: t, root: root, upload: newUploadState(o)}, nil
 }
 
 func normalizeRoot(baseURL string) string {
@@ -130,6 +131,7 @@ func (t *authTransport) ensureSessionToken(ctx context.Context, now time.Time) e
 // 401 ("" when the token is merely due): that token is dead whatever its expiry says. One renewal
 // runs at a time per client; a goroutine that waited for another one's renewal uses its result.
 func (t *authTransport) renew(ctx context.Context, now time.Time, rejected string) error {
+	getInLine(ctx)
 	if t.renewing != nil {
 		select {
 		case t.renewing <- struct{}{}:
@@ -311,6 +313,34 @@ func SessionEndedDescription(end time.Time) string {
 	return "session ended at " + end.UTC().Format(time.RFC3339) + "; run rearm login"
 }
 
+// moment is one point in time on both clocks. The monotonic one can stand still while the machine
+// sleeps, and the wall clock can be set.
+type moment struct {
+	mono time.Time
+	wall time.Time
+}
+
+// wallClock reads the wall clock alone (a variable so tests can move it).
+var wallClock = func() time.Time { return time.Now().Round(0) }
+
+func thisMoment() moment { return moment{mono: time.Now(), wall: wallClock()} }
+
+// mayRefreshAgain says whether a refresh that got this status may be sent again with the same token.
+// The server accepts a retired refresh token for a short grace time only, and ends the session when
+// one comes later or when it handles the first refresh after the second. So:
+//
+//   - only after a 500 or a 503. After a 502 or a 504 the server may still be at work on the first one;
+//   - only while less than refreshWait has passed since the first send, by both clocks. A wall clock
+//     that was set back behind the first send says nothing, so that is a no as well.
+func mayRefreshAgain(status int, first moment) bool {
+	if status != http.StatusInternalServerError && status != http.StatusServiceUnavailable {
+		return false
+	}
+	now := thisMoment()
+	wall := now.wall.Sub(first.wall)
+	return now.mono.Sub(first.mono) < refreshWait && wall >= 0 && wall < refreshWait
+}
+
 // refreshAccessToken trades the refresh token for a new access token and keeps the new set; it
 // returns the set to report (RefreshToken only when rotated).
 func (t *authTransport) refreshAccessToken(ctx context.Context) (SessionTokens, error) {
@@ -318,14 +348,17 @@ func (t *authTransport) refreshAccessToken(ctx context.Context) (SessionTokens, 
 	before := t.refreshToken
 	t.mu.Unlock()
 	form := url.Values{"grant_type": {"refresh_token"}, "refresh_token": {before}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, t.tokenURL, strings.NewReader(form.Encode()))
-	if err != nil {
-		return SessionTokens{}, err
-	}
-	req.Header.Set("User-Agent", t.userAgent)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	resp, err := t.next.RoundTrip(req)
+	var first moment
+	resp, err := sendRenewal(ctx, func(status int) bool { return mayRefreshAgain(status, first) }, func() (*http.Response, error) {
+		req, err := t.tokenRequest(ctx, form)
+		if err != nil {
+			return nil, err
+		}
+		if first == (moment{}) {
+			first = thisMoment()
+		}
+		return t.next.RoundTrip(req)
+	})
 	if err != nil {
 		return SessionTokens{}, fmt.Errorf("rearm: session refresh: %w", err)
 	}
@@ -343,8 +376,8 @@ func (t *authTransport) refreshAccessToken(ctx context.Context) (SessionTokens, 
 	_ = json.Unmarshal(raw, &tok)
 	// outcomes arrive as 200 with an error member (the ingress in front of ReARM rewrites 4xx bodies)
 	if tok.Error != "" || resp.StatusCode != http.StatusOK || tok.AccessToken == "" {
-		if tok.Error == "" {
-			return SessionTokens{}, fmt.Errorf("rearm: session refresh failed with status %d", resp.StatusCode)
+		if tok.Error == "" || statusFailure(resp.StatusCode) {
+			return SessionTokens{}, fmt.Errorf("rearm: session refresh failed with status %d%s", resp.StatusCode, noteOf(ctx))
 		}
 		return SessionTokens{}, &SessionError{Code: tok.Error, Description: tok.Description}
 	}
@@ -512,19 +545,37 @@ type DeviceLogin struct {
 }
 
 // PollDeviceLogin performs one poll of the device-code grant; the caller sleeps Interval seconds
-// between polls (add five on DeviceSlowDown) until the status is no longer pending.
+// between polls (add five on DeviceSlowDown) until the status is no longer pending. A poll that meets a
+// brief server fault is sent once more, 1 to 2 seconds later; each try has hc's own timeout.
 func PollDeviceLogin(ctx context.Context, hc *http.Client, baseURL, deviceCode string) (*DeviceLogin, error) {
 	if hc == nil {
 		hc = &http.Client{Timeout: 30 * time.Second}
 	}
 	form := url.Values{"grant_type": {DeviceCodeGrant}, "device_code": {deviceCode}}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, normalizeRoot(baseURL)+TokenPath, strings.NewReader(form.Encode()))
+	ctx = withCall(ctx, &callState{tries: new(atomic.Int64)})
+	poll := func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, normalizeRoot(baseURL)+TokenPath, strings.NewReader(form.Encode()))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		req.Header.Set("Accept", "application/json")
+		return req, nil
+	}
+	req, err := poll()
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.Header.Set("Accept", "application/json")
-	resp, err := hc.Do(req)
+	resp, err := tryTwice(ctx, func(int) bool { return true }, func() (*http.Response, error) {
+		if req == nil { // the first try took it
+			if req, err = poll(); err != nil {
+				return nil, err
+			}
+		}
+		r := req
+		req = nil
+		return hc.Do(r)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("rearm: poll login: %w", err)
 	}
@@ -545,12 +596,12 @@ func PollDeviceLogin(ctx context.Context, hc *http.Client, baseURL, deviceCode s
 	}
 	_ = json.Unmarshal(raw, &out)
 	// outcomes arrive as 200 with an error member; a non-JSON 4xx page from an ingress reads as invalid
-	if out.Error != "" {
+	if out.Error != "" && !statusFailure(resp.StatusCode) {
 		return &DeviceLogin{Status: DevicePollStatus(out.Error), Description: out.Description}, nil
 	}
 	// no refresh token is a valid delivery only for a session with a hard end inside the first token
 	if resp.StatusCode != http.StatusOK || out.AccessToken == "" || (out.RefreshToken == "" && out.SessionHardEnd == "") {
-		return &DeviceLogin{Status: DeviceInvalid, Description: fmt.Sprintf("unexpected response (status %d)", resp.StatusCode)}, nil
+		return &DeviceLogin{Status: DeviceInvalid, Description: fmt.Sprintf("unexpected response (status %d)%s", resp.StatusCode, noteOf(ctx))}, nil
 	}
 	l := &DeviceLogin{Status: DeviceDelivered, RefreshToken: out.RefreshToken, APIKeyID: out.APIKeyID, APIKeyUUID: out.APIKeyUUID, Org: out.Org, SessionUUID: out.Session}
 	l.Tokens.AccessToken = out.AccessToken

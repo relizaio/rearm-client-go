@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The typed call GetReleaseByCommitProgrammatic (task TPF-99, mutation round 2): the document it
@@ -44,6 +45,7 @@ func TestTheTypedReleaseByCommitReturnsAnErrorFromTheServer(t *testing.T) {
 }
 
 func TestTheTypedReleaseByCommitReturnsAnErrorOnAnHTTPFailure(t *testing.T) {
+	t.Cleanup(SetSecondTry(time.Millisecond, 0))
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = w.Write([]byte("boom"))
