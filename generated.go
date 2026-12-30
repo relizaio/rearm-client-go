@@ -86646,7 +86646,7 @@ type BranchSpecInput struct {
 	Dependencies                  []*DependencySpecInput         `json:"dependencies,omitempty"`
 	DependencyPatterns            []*DependencyPatternSpecInput  `json:"dependencyPatterns,omitempty"`
 	// Absent means NAME.
-	DependencyPatternScope *DependencyPatternScope `json:"dependencyPatternScope"`
+	DependencyPatternScope *DependencyPatternScope `json:"dependencyPatternScope,omitempty"`
 }
 
 // GetName returns BranchSpecInput.Name, and is useful for accessing the field via an interface.
@@ -87908,11 +87908,11 @@ type DependencyPatternSpecInput struct {
 	DefaultStatus  *Status         `json:"defaultStatus"`
 	FallbackToBase *FallbackToBase `json:"fallbackToBase"`
 	// Null or absent means NAME.
-	MatchTarget *DependencyPatternTarget `json:"matchTarget"`
+	MatchTarget *DependencyPatternTarget `json:"matchTarget,omitempty"`
 	// PROPERTY only, 1 to 8 conditions, all of which must hold.
 	PropertyConditions []*PropertyConditionInput `json:"propertyConditions,omitempty"`
 	// PROPERTY only, at least one.
-	AcceptedSources []PropertySource `json:"acceptedSources"`
+	AcceptedSources []PropertySource `json:"acceptedSources,omitempty"`
 }
 
 // GetPattern returns DependencyPatternSpecInput.Pattern, and is useful for accessing the field via an interface.
@@ -112921,6 +112921,8 @@ fragment ChangeFields on DeclarativeChange {
 }
 `
 
+// A server without property patterns (before CPROP-6) does not declare these input fields and refuses a
+// variables input that carries the key, even as null, so each is left out of the request when nil.
 func ApplyBranches(
 	ctx_ context.Context,
 	client_ graphql.Client,

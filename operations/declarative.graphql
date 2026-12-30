@@ -39,7 +39,14 @@ mutation ApplyCatalog($spec: CatalogSpecInput!, $dryRun: Boolean, $source: Decla
   }
 }
 
-mutation ApplyBranches($spec: BranchesSpecInput!, $dryRun: Boolean, $source: DeclarativeSourceInput) {
+# A server without property patterns (before CPROP-6) does not declare these input fields and refuses a
+# variables input that carries the key, even as null, so each is left out of the request when nil.
+# @genqlient(for: "BranchSpecInput.dependencyPatternScope", omitempty: true)
+# @genqlient(for: "DependencyPatternSpecInput.matchTarget", omitempty: true)
+# @genqlient(for: "DependencyPatternSpecInput.propertyConditions", omitempty: true)
+# @genqlient(for: "DependencyPatternSpecInput.acceptedSources", omitempty: true)
+mutation ApplyBranches(
+  $spec: BranchesSpecInput!, $dryRun: Boolean, $source: DeclarativeSourceInput) {
   applyBranchesProgrammatic(spec: $spec, dryRun: $dryRun, source: $source) {
     ...ApplyResultFields
   }
