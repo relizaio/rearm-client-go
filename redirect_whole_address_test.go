@@ -30,9 +30,11 @@ func TestAClientWhoseWholeAddressRedirects(t *testing.T) {
 	}
 	csrfRequest := "GET " + address + "/api/manual/v1/fetchCsrf"
 	tokenRequest := "POST " + address + rearm.TokenPath
+	var store rearm.TokenStore // the store of the client with a stored token built last
 	clients := []client{
 		{"key with a stored token", "", tokenRequest, func(hc *http.Client) (*rearm.Client, error) {
-			return rearm.New(address, "id", "secret", rearm.WithHTTPClient(hc), rearm.WithTokenStore(sessiontest.NewMemoryTokenStore(held)))
+			store = sessiontest.NewMemoryTokenStore(held)
+			return rearm.New(address, "id", "secret", rearm.WithHTTPClient(hc), rearm.WithTokenStore(store))
 		}},
 		{"session without an access token", tokenRequest, "", func(hc *http.Client) (*rearm.Client, error) {
 			return rearm.NewWithSession(address, "rt0", rearm.SessionTokens{}, nil, rearm.WithHTTPClient(hc))
@@ -101,6 +103,10 @@ func TestAClientWhoseWholeAddressRedirects(t *testing.T) {
 					if c.before != "" {
 						notFollowed(t, op.run(bg, client), address, onHTTPS)
 						arrived(t, c.before)
+
+						n.start(to(away, ready, code))
+						notFollowed(t, op.run(bg, build()), address, away)
+						arrived(t, c.before)
 						return
 					}
 					// each call starts at the http address again
@@ -108,18 +114,41 @@ func TestAClientWhoseWholeAddressRedirects(t *testing.T) {
 					noError(t, op.run(bg, client))
 					arrived(t, first, second, first, second)
 
-					// the call is refused there, so the client makes the request that follows nothing
-					n.start(to(onHTTPS, func(visit) answer { return status(http.StatusUnauthorized) }, code))
-					err := op.run(bg, build())
-					if op.name == fetch.name && c.name == "key with a stored token" {
-						// this client downloads with the key, which has nothing to renew, so the answer stands
-						if err == nil {
-							t.Error("no error")
+					// the held token has to be renewed
+					if c.renewal == tokenRequest {
+						if c.name == "key with a stored token" {
+							release, err := store.Lock(bg)
+							if err != nil {
+								t.Fatal(err)
+							}
+							noError(t, store.Save(expired))
+							release()
 						}
-						arrived(t, first, second)
-					} else {
-						notFollowed(t, err, address, onHTTPS)
-						arrived(t, first, second, c.renewal)
+						rearm.ExpireAccessToken(client)
+						n.start(to(onHTTPS, ready, code))
+						notFollowed(t, op.run(bg, client), address, onHTTPS)
+						arrived(t, c.renewal)
+					}
+
+					// the call is refused there, so the client makes the request that follows nothing
+					refusals := []int{http.StatusUnauthorized}
+					if c.renewal == csrfRequest {
+						refusals = append(refusals, http.StatusForbidden, http.StatusNotFound)
+					}
+					for _, refusal := range refusals {
+						n.start(to(onHTTPS, func(visit) answer { return status(refusal) }, code))
+						err := op.run(bg, build())
+						if op.name == fetch.name && c.name == "key with a stored token" {
+							// this client downloads with the key, which has nothing to renew, so the answer stands
+							const want = "rearm: artifact download failed with status 401"
+							if err == nil || err.Error() != want {
+								t.Errorf("%v\nwant %q", err, want)
+							}
+							arrived(t, first, second)
+						} else {
+							notFollowed(t, err, address, onHTTPS)
+							arrived(t, first, second, c.renewal)
+						}
 					}
 
 					// another origin is refused at the call
