@@ -183,8 +183,12 @@ here. When that address is an `https` one, configure `https`: a client built wit
 starts its requests there, also when only some of its paths redirect to `https`.
 
 A client's token requests, its CSRF request and `Revoke` follow no redirect, also not the one to
-`https`. So a client whose whole address redirects fails at its first token request, and the error
-names the new address. The device login (`StartDeviceLogin`, `PollDeviceLogin`) follows the rule above.
+`https`. So when the whole address redirects to `https` or to another origin, these requests fail, and
+the error names the new address. Most clients make a token or CSRF request before their first call and
+fail there. A client built with `WithoutTokenExchange`, and one that already holds an access token, make
+none until a call is refused or the token has to be renewed. Until then their calls follow the redirect
+to `https` by the rule above, and each call starts at the `http` address again. The device login
+(`StartDeviceLogin`, `PollDeviceLogin`) follows the rule above.
 
 A `301`, `302` or `303` turns a `POST` into a `GET` without a body, as `net/http` always does, so only a
 `307` or `308` works for a GraphQL request and for the device login.
