@@ -99,7 +99,7 @@ func TestARedirectedRequestThatFollowsNothingNamesTheTarget(t *testing.T) {
 }
 
 // otherStatuses carry a Location in some servers and are no redirect that is followed.
-var otherStatuses = []int{200, 201, 300, 304, 305, 306, 309, 400, 404, 409}
+var otherStatuses = []int{200, 201, 300, 304, 305, 306, 309, 399, 400, 404, 409}
 
 func TestACallThatIsNotRedirectedKeepsItsAnswerWhateverItsLocation(t *testing.T) {
 	const unreadable = "https://other.example.net:port/x"
