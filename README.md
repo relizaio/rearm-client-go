@@ -170,6 +170,28 @@ ends while the mutation is under way does not add to it (see above). One that wa
 the mutation began can, and so can one of another process that shares the token or session
 store: it gets the mutation to a point where the client would have stopped at a fault before.
 
+### Redirects
+
+A redirect is followed within one origin: the scheme, the host and the port of the address the
+client was built with. It is also followed from `http` to `https` on the same host when both use
+their default ports. Redirects to another origin are refused, for calls and for downloads. The call
+fails with a `*rearm.RedirectError` (match it with `errors.As`) that names both origins, for example
+`rearm: https://rearm.example.com redirects to https://rearm.example.net, and this redirect is not
+followed; check the configured ReARM address`. Build the client with the address the server itself
+uses, written the same way: an international host name in Unicode and its `xn--` form are two hosts
+here. When that address is an `https` one, configure `https`: a client built with an `http` address
+starts its requests there, also when only some of its paths redirect to `https`.
+
+A client's token requests, its CSRF request and `Revoke` follow no redirect, also not the one to
+`https`. So a client whose whole address redirects fails at its first token request, and the error
+names the new address. The device login (`StartDeviceLogin`, `PollDeviceLogin`) follows the rule above.
+
+A `301`, `302` or `303` turns a `POST` into a `GET` without a body, as `net/http` always does, so only a
+`307` or `308` works for a GraphQL request and for the device login.
+
+`WithHTTPClient` takes the `Timeout` and the `Transport` of your client, not its `CheckRedirect`. A
+`Transport` that follows redirects itself is not under this rule.
+
 ### Import summaries
 
 The summary of an uploaded VEX or SAFETY_CONTEXT artifact has different fields on different server

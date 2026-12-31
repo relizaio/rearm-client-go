@@ -146,7 +146,7 @@ func requestBytes(req *http.Request) int64 {
 func (c *Client) exchange(req *http.Request) (json.RawMessage, error) {
 	req.Header.Set("Accept", "application/json")
 	sent := requestBytes(req)
-	resp, err := c.http.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return nil, err
 	}

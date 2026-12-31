@@ -69,7 +69,9 @@ type options struct {
 	uploadObserver    func(UploadReport)
 }
 
-// WithHTTPClient sets the underlying HTTP client (timeouts, proxies, TLS).
+// WithHTTPClient sets the underlying HTTP client. Its Timeout and its Transport are used (proxies,
+// TLS), nothing else of it: the client has its own rule for redirects (see RedirectError). A Transport
+// that follows redirects itself is not under that rule.
 func WithHTTPClient(h *http.Client) Option { return func(o *options) { o.httpClient = h } }
 
 // WithUserAgent sets the User-Agent header sent with every request.
@@ -107,11 +109,11 @@ func New(baseURL, apiKeyID, apiKey string, opts ...Option) (*Client, error) {
 		root = "https://" + root
 	}
 	auth := "Basic " + base64.StdEncoding.EncodeToString([]byte(apiKeyID+":"+apiKey))
-	t := &authTransport{next: transportOf(base), auth: auth, userAgent: o.userAgent,
+	t := &authTransport{next: transportOf(base), home: homeOf(root), auth: auth, userAgent: o.userAgent,
 		csrfURL: root + "/api/manual/v1/fetchCsrf", legacyURL: root + LegacyPath, legacy: o.legacy,
 		tokenURL: root + TokenPath, exchange: !o.legacy && !o.noExchange, tokenStore: o.tokenStore,
 		renewing: make(chan struct{}, 1), noRetry: o.noRetry}
-	hc := &http.Client{Timeout: base.Timeout, Transport: t}
+	hc := newHTTPClient(base, t)
 	endpoint := root + ProgrammaticPath
 	if o.legacy {
 		endpoint = root + LegacyPath
@@ -137,6 +139,7 @@ func transportOf(h *http.Client) http.RoundTripper {
 // ReARM CLI performs). The session is fetched lazily and refreshed once on 401 or 403.
 type authTransport struct {
 	next      http.RoundTripper
+	home      *url.URL // the client's base URL; requests to another origin are refused
 	auth      string
 	userAgent string
 	csrfURL   string
@@ -180,6 +183,12 @@ type csrfSession struct {
 }
 
 func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if err := checkOrigin(t.home, req.URL); err != nil {
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		return nil, err
+	}
 	// GraphQL requests carry a body; keep a copy so the request can be replayed after a refresh.
 	var body []byte
 	if req.Body != nil {
@@ -378,6 +387,9 @@ func (t *authTransport) exchangeKey(ctx context.Context) (keyExchange, error) {
 		t.exchange = false // older server without the token endpoint: keep using Basic
 		return keyAbsent, nil
 	default:
+		if err := t.redirectAnswer(resp); err != nil {
+			return keyFailed, err
+		}
 		var e struct {
 			Error       string `json:"error"`
 			Description string `json:"error_description"`
@@ -483,6 +495,9 @@ func (t *authTransport) sessionFor(ctx context.Context, refresh bool) (*csrfSess
 		}
 	}
 	if sess.xsrfToken == "" {
+		if err := t.redirectAnswer(resp); err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf("rearm: csrf handshake: no XSRF-TOKEN cookie from %s (status %d)", t.csrfURL, resp.StatusCode)
 	}
 	t.session = sess

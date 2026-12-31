@@ -25,7 +25,7 @@ func DownloadArtifact(ctx context.Context, c *Client, artifactUUID string, raw b
 		return nil, "", err
 	}
 	req.Header.Set("Accept-Encoding", "identity")
-	resp, err := c.http.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return nil, "", err
 	}

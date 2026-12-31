@@ -2,6 +2,7 @@ package rearm
 
 import (
 	"net/http"
+	"net/url"
 	"sync/atomic"
 	"time"
 )
@@ -63,3 +64,9 @@ func MayRepeat(req *http.Request, body []byte, download bool) bool {
 func WaitBeforeSecondTry(retryAfter string, now time.Time) (time.Duration, bool) {
 	return waitBeforeSecondTry(retryAfter, now)
 }
+
+// TransportOf is the transport of a client's requests (tests only).
+func TransportOf(c *Client) http.RoundTripper { return c.transport }
+
+// CheckOrigin asks the rule for redirects about one step (tests only).
+func CheckOrigin(from, to *url.URL) error { return checkOrigin(from, to) }
