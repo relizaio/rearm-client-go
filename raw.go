@@ -16,6 +16,7 @@ import (
 // and field order). Query documents are the generated *_Operation constants, so no caller has to
 // carry GraphQL text.
 func Raw(ctx context.Context, c *Client, opName, query string, variables any) (json.RawMessage, error) {
+	ctx = c.beginCall(ctx, false)
 	body, err := json.Marshal(map[string]any{"operationName": opName, "query": query, "variables": variables})
 	if err != nil {
 		return nil, err
@@ -118,13 +119,15 @@ type StatusError struct {
 	Code    string
 	// bodyNotJSON selects the text of Error: the non-JSON answer appends Body, even when empty.
 	bodyNotJSON bool
+	// note is what Error says after the status: that the request was tried twice, or why not
+	note string
 }
 
 func (e *StatusError) Error() string {
 	if e.bodyNotJSON {
-		return fmt.Sprintf("rearm: request failed with status %d: %s", e.StatusCode, e.Body)
+		return fmt.Sprintf("rearm: request failed with status %d%s: %s", e.StatusCode, e.note, e.Body)
 	}
-	return fmt.Sprintf("rearm: request failed with status %d", e.StatusCode)
+	return fmt.Sprintf("rearm: request failed with status %d%s", e.StatusCode, e.note)
 }
 
 // requestBytes is the length of the body req sends: 0 for no body, -1 for a body of unknown length
@@ -143,7 +146,7 @@ func requestBytes(req *http.Request) int64 {
 func (c *Client) exchange(req *http.Request) (json.RawMessage, error) {
 	req.Header.Set("Accept", "application/json")
 	sent := requestBytes(req)
-	resp, err := c.http.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +161,7 @@ func (c *Client) exchange(req *http.Request) (json.RawMessage, error) {
 	}
 	if jerr := json.Unmarshal(raw, &env); jerr != nil {
 		if resp.StatusCode >= 400 {
-			return nil, &StatusError{StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(raw[:min(len(raw), 200)])), RequestBytes: sent, bodyNotJSON: true}
+			return nil, &StatusError{StatusCode: resp.StatusCode, Body: strings.TrimSpace(string(raw[:min(len(raw), 200)])), RequestBytes: sent, bodyNotJSON: true, note: noteOf(req.Context())}
 		}
 		return nil, fmt.Errorf("rearm: malformed response: %w", jerr)
 	}
@@ -166,7 +169,7 @@ func (c *Client) exchange(req *http.Request) (json.RawMessage, error) {
 		return env.Data, env.Errors
 	}
 	if resp.StatusCode >= 400 {
-		se := &StatusError{StatusCode: resp.StatusCode, RequestBytes: sent}
+		se := &StatusError{StatusCode: resp.StatusCode, RequestBytes: sent, note: noteOf(req.Context())}
 		se.Message, se.Code = refusalOf(raw)
 		return nil, se
 	}
