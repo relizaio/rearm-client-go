@@ -66,14 +66,14 @@ func NewWithSession(baseURL, refreshToken string, tokens SessionTokens, persist 
 		base = &http.Client{Timeout: 60 * time.Second}
 	}
 	root := normalizeRoot(baseURL)
-	t := &authTransport{next: transportOf(base), userAgent: o.userAgent, tokenURL: root + TokenPath,
+	t := &authTransport{next: transportOf(base), home: homeOf(root), userAgent: o.userAgent, tokenURL: root + TokenPath,
 		revokeURL: root + RevokePath, exchange: true, sessionMode: true, refreshToken: refreshToken, persist: persist,
 		bearer: tokens.AccessToken, sessionExp: tokens.SessionExpiry, sessionHardExp: tokens.SessionHardExpiry,
 		store: o.store, renewing: make(chan struct{}, 1), noRetry: o.noRetry}
 	if tokens.AccessToken != "" && !tokens.AccessTokenExpiry.IsZero() {
 		t.bearerExp = tokens.AccessTokenExpiry.Add(-time.Minute)
 	}
-	hc := &http.Client{Timeout: base.Timeout, Transport: t}
+	hc := newHTTPClient(base, t)
 	endpoint := root + ProgrammaticPath
 	return &Client{Client: callClient{NewGraphQLClient(endpoint, hc), t}, endpoint: endpoint, http: hc, transport: t, root: root, upload: newUploadState(o)}, nil
 }
@@ -376,6 +376,9 @@ func (t *authTransport) refreshAccessToken(ctx context.Context) (SessionTokens, 
 	_ = json.Unmarshal(raw, &tok)
 	// outcomes arrive as 200 with an error member (the ingress in front of ReARM rewrites 4xx bodies)
 	if tok.Error != "" || resp.StatusCode != http.StatusOK || tok.AccessToken == "" {
+		if err := t.redirectAnswer(resp); err != nil {
+			return SessionTokens{}, err
+		}
 		if tok.Error == "" || statusFailure(resp.StatusCode) {
 			return SessionTokens{}, fmt.Errorf("rearm: session refresh failed with status %d%s", resp.StatusCode, noteOf(ctx))
 		}
@@ -429,7 +432,8 @@ func (c *Client) Tokens() SessionTokens {
 }
 
 // Revoke ends the browser-login session on the server (RFC 7009). Always succeeds from the
-// server's point of view; a transport failure is returned so the caller can warn.
+// server's point of view; a transport failure, or a RedirectError when the server redirects to another
+// origin, is returned so the caller can warn.
 func (c *Client) Revoke(ctx context.Context) error {
 	t := c.transport
 	if t == nil || t.refreshToken == "" {
@@ -447,7 +451,7 @@ func (c *Client) Revoke(ctx context.Context) error {
 		return fmt.Errorf("rearm: revoke: %w", err)
 	}
 	_ = resp.Body.Close()
-	return nil
+	return t.redirectAnswer(resp)
 }
 
 // DeviceAuthorization is the server's answer to StartDeviceLogin (RFC 8628 §3.2).
@@ -474,7 +478,8 @@ type DeviceDetails struct {
 }
 
 // StartDeviceLogin asks ReARM for a device code; requestedFrom is shown to the approving user
-// (typically the host name). No credentials are involved.
+// (typically the host name). No credentials are involved. Redirects are followed by the rule of
+// RedirectError; a CheckRedirect of hc is asked after it.
 func StartDeviceLogin(ctx context.Context, hc *http.Client, baseURL, requestedFrom string) (*DeviceAuthorization, error) {
 	return StartDeviceLoginWithDetails(ctx, hc, baseURL, DeviceDetails{Hostname: requestedFrom})
 }
@@ -500,8 +505,12 @@ func StartDeviceLoginWithDetails(ctx context.Context, hc *http.Client, baseURL s
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
-	resp, err := hc.Do(req)
+	resp, err := withRedirectRule(hc).Do(req)
 	if err != nil {
+		var re *RedirectError
+		if errors.As(err, &re) {
+			return nil, re
+		}
 		return nil, fmt.Errorf("rearm: start login: %w", err)
 	}
 	defer resp.Body.Close()
@@ -546,11 +555,13 @@ type DeviceLogin struct {
 
 // PollDeviceLogin performs one poll of the device-code grant; the caller sleeps Interval seconds
 // between polls (add five on DeviceSlowDown) until the status is no longer pending. A poll that meets a
-// brief server fault is sent once more, 1 to 2 seconds later; each try has hc's own timeout.
+// brief server fault is sent once more, 1 to 2 seconds later; each try has hc's own timeout. Redirects
+// are followed by the rule of RedirectError; a CheckRedirect of hc is asked after it.
 func PollDeviceLogin(ctx context.Context, hc *http.Client, baseURL, deviceCode string) (*DeviceLogin, error) {
 	if hc == nil {
 		hc = &http.Client{Timeout: 30 * time.Second}
 	}
+	hc = withRedirectRule(hc)
 	form := url.Values{"grant_type": {DeviceCodeGrant}, "device_code": {deviceCode}}
 	ctx = withCall(ctx, &callState{tries: new(atomic.Int64)})
 	poll := func() (*http.Request, error) {
@@ -577,6 +588,10 @@ func PollDeviceLogin(ctx context.Context, hc *http.Client, baseURL, deviceCode s
 		return hc.Do(r)
 	})
 	if err != nil {
+		var re *RedirectError
+		if errors.As(err, &re) {
+			return nil, re
+		}
 		return nil, fmt.Errorf("rearm: poll login: %w", err)
 	}
 	defer resp.Body.Close()

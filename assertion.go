@@ -54,9 +54,9 @@ func NewWithAssertion(baseURL, clientID string, source AssertionSource, opts ...
 		base = &http.Client{Timeout: 60 * time.Second}
 	}
 	root := normalizeRoot(baseURL)
-	t := &authTransport{next: transportOf(base), userAgent: o.userAgent, tokenURL: root + TokenPath,
+	t := &authTransport{next: transportOf(base), home: homeOf(root), userAgent: o.userAgent, tokenURL: root + TokenPath,
 		exchange: true, assertion: source, clientID: clientID, noRetry: o.noRetry}
-	hc := &http.Client{Timeout: base.Timeout, Transport: t}
+	hc := newHTTPClient(base, t)
 	endpoint := root + ProgrammaticPath
 	return &Client{Client: callClient{NewGraphQLClient(endpoint, hc), t}, endpoint: endpoint, http: hc, transport: t, root: root, upload: newUploadState(o)}, nil
 }
@@ -130,6 +130,9 @@ func (t *authTransport) exchangeAssertion(ctx context.Context) error {
 	_ = json.Unmarshal(raw, &tok)
 	// outcomes arrive as 200 with an error member (the ingress in front of ReARM rewrites 4xx bodies)
 	if tok.Error != "" || resp.StatusCode != http.StatusOK || tok.AccessToken == "" {
+		if err := t.redirectAnswer(resp); err != nil {
+			return err
+		}
 		if tok.Error == "" || statusFailure(resp.StatusCode) {
 			return fmt.Errorf("rearm: assertion exchange failed with status %d%s", resp.StatusCode, noteOf(ctx))
 		}

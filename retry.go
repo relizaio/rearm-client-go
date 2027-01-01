@@ -114,7 +114,7 @@ func (c callClient) MakeRequest(ctx context.Context, req *graphql.Request, resp 
 		ctx = context.Background() // genqlient accepts a nil context
 	}
 	ctx = c.transport.beginCall(ctx, false)
-	err := c.next.MakeRequest(ctx, req, resp)
+	err := refusalOnly(c.next.MakeRequest(ctx, req, resp))
 	// the error of a token request has its note inside already
 	var he *graphql.HTTPError
 	if note := noteOf(ctx); note != "" && errors.As(err, &he) {
