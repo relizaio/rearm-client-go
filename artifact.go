@@ -11,6 +11,7 @@ import (
 // DownloadArtifact streams an artifact's stored bytes (raw = the exact file as uploaded, otherwise
 // the server's processed form). version 0 means the latest. The caller closes the reader.
 func DownloadArtifact(ctx context.Context, c *Client, artifactUUID string, raw bool, version int) (io.ReadCloser, string, error) {
+	ctx = c.beginCall(ctx, true)
 	endpoint := "/download"
 	if raw {
 		endpoint = "/rawdownload"
@@ -24,13 +25,13 @@ func DownloadArtifact(ctx context.Context, c *Client, artifactUUID string, raw b
 		return nil, "", err
 	}
 	req.Header.Set("Accept-Encoding", "identity")
-	resp, err := c.http.Do(req)
+	resp, err := c.do(req)
 	if err != nil {
 		return nil, "", err
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return nil, "", fmt.Errorf("rearm: artifact download failed with status %d", resp.StatusCode)
+		return nil, "", fmt.Errorf("rearm: artifact download failed with status %d%s", resp.StatusCode, noteOf(ctx))
 	}
 	return resp.Body, resp.Header.Get("Content-Disposition"), nil
 }

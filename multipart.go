@@ -26,6 +26,7 @@ type FilePart struct {
 // and WithUploadObserver). If a server refuses the marker as an unknown field, the request is sent
 // once more with every file as it is.
 func UploadMultipart(ctx context.Context, c *Client, opName, query string, variables any, files []FilePart) (json.RawMessage, error) {
+	ctx = c.beginCall(ctx, false) // one call for both of its sends
 	p, err := c.planUpload(ctx, opName, query, variables, files)
 	if err != nil {
 		return nil, err

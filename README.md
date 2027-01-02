@@ -144,6 +144,59 @@ is a `*rearm.StatusError` (match it with `errors.As`): its `StatusCode`, the sta
 credentials it answers. A server that does not have the field refuses the whole operation;
 `DeliverableDownloadSecretsWithoutHost` is the same operation without it, for such servers.
 
+### One second try
+
+A brief server fault (status 500, 502, 503 or 504) gets one second try, 1 to 2 seconds later,
+when the request can safely be sent twice: the token requests, GraphQL queries, and artifact
+downloads that have not started. The refresh of a browser-login session gets it only after a 500
+or 503, because after a 502 or 504 the server may still be working on the first refresh. A
+mutation or an upload is not sent again after such a status, because the status does not show
+that it did not run; the token request that follows a `401` to one of them has no second try
+either. When the client made a second try for any of its calls while a mutation or an upload was
+under way, and the server refuses that one with a `401`, the client renews its token for the
+next call but does not send this one again; the error says `(not sent again after a server
+fault)`. The client waits as long as `Retry-After` says, plus up to 1 second; when it says more
+than 5 seconds, there is no second try. One call makes at most one such second try, and the
+context and the client timeout cover both. The error then ends its status with `(tried twice)`,
+and comes that much later, plus the time of the second answer. A call that waited a second or
+longer for its turn to get a token asks for it once, so the waits of parallel calls do not add
+up. A 429 and a failed connection are not retried. `WithoutRetry()` switches the second try off,
+for a caller that repeats failed calls itself. `PollDeviceLogin` takes no options and always has
+it; there each try has the timeout of the HTTP client it was given.
+
+Some servers answer a fault of their own with `401`, although a mutation may have run. After a
+`401` the client renews its token and sends the request once more, so on such a server a
+mutation can take effect twice. That has always been so. A second try of the same client that
+ends while the mutation is under way does not add to it (see above). One that was over before
+the mutation began can, and so can one of another process that shares the token or session
+store: it gets the mutation to a point where the client would have stopped at a fault before.
+
+### Redirects
+
+A redirect is followed within one origin: the scheme, the host and the port of the address the
+client was built with. It is also followed from `http` to `https` on the same host when both use
+their default ports. Redirects to another origin are refused, for calls and for downloads. The call
+fails with a `*rearm.RedirectError` (match it with `errors.As`) that names both origins, for example
+`rearm: https://rearm.example.com redirects to https://rearm.example.net, and this redirect is not
+followed; check the configured ReARM address`. Build the client with the address the server itself
+uses, written the same way: an international host name in Unicode and its `xn--` form are two hosts
+here. When that address is an `https` one, configure `https`: a client built with an `http` address
+starts its requests there, also when only some of its paths redirect to `https`.
+
+A client's token requests, its CSRF request and `Revoke` follow no redirect, also not the one to
+`https`. So when the whole address redirects to `https` or to another origin, these requests fail, and
+the error names the new address. Most clients make a token or CSRF request before their first call and
+fail there. A client built with `WithoutTokenExchange`, and one that already holds an access token, make
+none until a call is refused or the token has to be renewed. Until then their calls follow the redirect
+to `https` by the rule above, and each call starts at the `http` address again. The device login
+(`StartDeviceLogin`, `PollDeviceLogin`) follows the rule above.
+
+A `301`, `302` or `303` turns a `POST` into a `GET` without a body, as `net/http` always does, so only a
+`307` or `308` works for a GraphQL request and for the device login.
+
+`WithHTTPClient` takes the `Timeout` and the `Transport` of your client, not its `CheckRedirect`. A
+`Transport` that follows redirects itself is not under this rule.
+
 ### Import summaries
 
 The summary of an uploaded VEX or SAFETY_CONTEXT artifact has different fields on different server
@@ -237,10 +290,13 @@ such clients a shared store with `rearm.WithSessionStore(store)`: a `rearm.Sessi
 (a cross-process lock), `Load` (the stored set, `RefreshToken` included, or `rearm.ErrNoSession`)
 and `Save` (the whole set). The client renews only while holding the lock: it re-reads the store,
 adopts a newer set another process saved instead of refreshing, and saves a rotated token before it
-releases the lock, so no process ever presents a retired refresh token. A 401 on a session request
-is renewed the same way and retried once. `rearm.LockWait` (30 s) bounds the wait for the lock; the
-`persist` callback is still called after each renewal. Package `sessiontest` is a fake server with
-the real rotation, grace and reuse semantics, plus an in-memory store, for testing such callers.
+releases the lock, so a process presents a retired refresh token only when it repeats a refresh whose
+answer was lost or could not be stored, which the server accepts inside its grace window. A 401 on a
+session request is renewed the same way and retried once, except a mutation or an upload when the
+client made a second try in the meantime (see above). `rearm.LockWait` (30 s) bounds the wait for
+the lock; the `persist` callback is still called after each renewal. Package `sessiontest` is a fake
+server with the real rotation, grace and reuse semantics, plus an in-memory store, for testing such
+callers.
 
 A key client (`rearm.New`) can likewise keep its one-hour access token across processes with
 `rearm.WithTokenStore(store)`: a `rearm.TokenStore` has the same `Lock`, `Load` and `Save` over the
