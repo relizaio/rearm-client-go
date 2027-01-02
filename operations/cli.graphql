@@ -671,6 +671,45 @@ mutation SynchronizeLiveBranches($synchronizeBranchInput: SynchronizeBranchInput
 				synchronizeLiveBranches(synchronizeBranchInput: $synchronizeBranchInput)
 			}
 
+# from rearm-cli syncGithubProperties.go
+#
+# Both lists are required ([X!]!): an empty one goes on the wire as [] and never is left out (the
+# listing pass sends no entries, a repository with no property sends no properties).
+# @genqlient(for: "SetRepositoryPropertiesBatchInput.entries", omitempty: false)
+# @genqlient(for: "RepositoryPropertiesEntryInput.properties", omitempty: false)
+mutation SetRepositoryPropertiesBatch(
+	$batch: SetRepositoryPropertiesBatchInput!) {
+	setRepositoryPropertiesBatch(batch: $batch) {
+		dryRun
+		outcomes {
+			vcsUri
+			outcome
+			reason
+			repositoryUri
+		}
+		unlistedVcsUris
+		unlistedMore
+		clearedSets
+		organizationSets
+		massClearExceeded
+	}
+}
+
+# from rearm-cli setProperties.go
+#
+# One repository's properties from its own pipeline. The input has no source: ReARM derives it from
+# the caller. The list is required ([X!]!): an empty one (a clear with allowEmpty) goes on the wire
+# as [] and never is left out.
+# @genqlient(for: "SetPropertiesInput.properties", omitempty: false)
+mutation SetPropertiesProgrammatic(
+	$write: SetPropertiesInput!) {
+	setPropertiesProgrammatic(write: $write) {
+		outcome
+		source
+		repositoryUri
+	}
+}
+
 # from rearm-cli agentEnrollkey.go
 mutation EnrollSigningKeyProgrammatic($signingKey: AgentSigningKeyInput!) {
 	enrollSigningKeyProgrammatic(signingKey: $signingKey) {

@@ -137,7 +137,8 @@ data, err := rearm.Raw(ctx, client, "GetLatestReleaseProgrammatic", rearm.GetLat
 Errors from the server come back as `rearm.GraphQLErrors`; a missing entity is `catalog.IsNotFound`.
 An HTTP error status without GraphQL errors (an ingress page, a JSON body such as the backend's 413)
 is a `*rearm.StatusError` (match it with `errors.As`): its `StatusCode`, the start of a non-JSON
-`Body`, and `RequestBytes`, the size of the request body that was sent.
+`Body`, `RequestBytes`, the size of the request body that was sent, and `RetryAfter`, the delay of a
+`Retry-After` header given in seconds (0 when absent or an HTTP-date).
 
 `DeliverableDownloadSecrets` selects `registryHost`, the registry host the server names for the
 credentials it answers. A server that does not have the field refuses the whole operation;
