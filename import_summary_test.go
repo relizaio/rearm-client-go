@@ -260,6 +260,7 @@ func TestProbeImportSummaryUnderTheGoodFaithLimit(t *testing.T) {
 
 // s3: every refusal is an error; only IntrospectionDisabled and data read as not supported.
 func TestProbeImportSummaryClassifiesEveryAnswer(t *testing.T) {
+	t.Cleanup(SetSecondTry(time.Millisecond, 0))
 	allRequired := `{"__type":{"fields":[` + func() string {
 		parts := make([]string, 0, len(ImportSummaryRequired))
 		for _, n := range ImportSummaryRequired {
@@ -303,10 +304,10 @@ func TestProbeImportSummaryClassifiesEveryAnswer(t *testing.T) {
 			want: graphQLError, messages: []string{"Introspection has been disabled for this request", "other"}, requests: 1},
 		{row: "7 introspection disabled", opts: goodFaithOpts{introspectionDisabled: true}, want: notSupported, requests: 1},
 		{row: "8 null then disabled", opts: goodFaithOpts{script: map[int]scripted{1: typeNull, 2: {200, disabled}}}, want: notSupported, requests: 2},
-		{row: "9 HTTP 500 text", opts: goodFaithOpts{script: map[int]scripted{1: {500, "internal error"}}},
-			want: statusError, status: 500, body: "internal error", requests: 1},
-		{row: "10 HTTP 502 JSON", opts: goodFaithOpts{script: map[int]scripted{1: {502, `{"message":"bad gateway"}`}}},
-			want: statusError, status: 502, body: "", requests: 1},
+		{row: "9 HTTP 500 text", opts: goodFaithOpts{script: map[int]scripted{1: {500, "internal error"}, 2: {500, "internal error"}}},
+			want: statusError, status: 500, body: "internal error", requests: 2},
+		{row: "10 HTTP 502 JSON", opts: goodFaithOpts{script: map[int]scripted{1: {502, `{"message":"bad gateway"}`}, 2: {502, `{"message":"bad gateway"}`}}},
+			want: statusError, status: 502, body: "", requests: 2},
 		{row: "11 connection refused", closed: true, want: otherError, requests: 0},
 		{row: "12 data null", opts: goodFaithOpts{script: map[int]scripted{1: {200, `{"data":null}`}}}, want: malformed, requests: 1},
 		{row: "13 data empty object", opts: goodFaithOpts{script: map[int]scripted{1: {200, `{"data":{}}`}}}, want: malformed, requests: 1},
